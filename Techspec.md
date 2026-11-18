@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | Version | 0.1 (Draft) |
-| Related docs | PRD.md, Schema.md, AppFlow.md, security.md, Rules.md |
+| Related docs | UniBridge_PRD.md, UniBridge_Schema.md, UniBridge_AppFlow.md, UniBridge_security.md, UniBridge_Rules.md |
 
-> The stack below is a recommended default. Swapping a piece (for example Express for Flask or Django) is fine as long as the rules in `security.md` and `Rules.md` are still met.
+> The stack below is a recommended default. Swapping a piece (for example Express for Flask or Django) is fine as long as the rules in `UniBridge_security.md` and `UniBridge_Rules.md` are still met.
 
 ---
 
@@ -54,7 +54,7 @@ flowchart LR
 ## 3. Code Layout
 
 ```
-campusconnect/
+unibridge/
   apps/
     web/            # Next.js frontend
     api/            # Express API
@@ -77,6 +77,7 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 ## 4. Authentication and Authorization
 
 - **Sessions:** opaque random session ID stored in Redis; the browser holds only a cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-` prefix). Idle timeout 30 minutes, absolute timeout 12 hours (shorter for admin).
+- **Login identifiers:** the login form sends `role`, `organisationCode` (College ID like `COL-7K2M9X` or Company ID like `CMP-4R8T1B`), `memberId` (Student ID, Staff ID, or Recruiter ID), and `password`. The server finds the organisation by its code, then the user by `(organisation, memberId)`, then checks the password. Platform admins sign in with email and password. If any part is wrong, the answer is the same generic error. IDs are not secrets and never replace the password or MFA.
 - **Passwords:** Argon2id; minimum 10 characters; checked against common and breached lists.
 - **MFA:** TOTP for college, company, and admin accounts.
 - **Email tokens:** 32 random bytes, stored hashed, single-use, expire in 30 minutes.
@@ -89,7 +90,7 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 - Standard error shape: `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "details": [...] } }`.
 - Pagination on every list: `?page=1&limit=20` (max limit 100).
 - State-changing requests need a CSRF token header (`X-CSRF-Token`).
-- Rate limits per route group (see `security.md`).
+- Rate limits per route group (see `UniBridge_security.md`).
 
 ### Main Endpoints
 
@@ -99,7 +100,9 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 | Auth | `POST /auth/register/college` | Public | Register college (pending approval) |
 | Auth | `POST /auth/register/company` | Public | Register company (pending approval) |
 | Auth | `POST /auth/verify-email` | Public | Verify email token |
-| Auth | `POST /auth/login`, `POST /auth/logout` | Public / any | Session start and end |
+| Auth | `POST /auth/login` | Public | Body: role, organisationCode, memberId, password (admin: email, password) |
+| Auth | `POST /auth/logout` | Any | End session |
+| Auth | `GET /auth/organisations/lookup?code=` | Public | Optional: shows the organisation name for a code so the user can confirm it; rate limited and returns the same shape for unknown codes |
 | Auth | `POST /auth/password/forgot`, `POST /auth/password/reset` | Public | Reset flow |
 | Auth | `POST /auth/mfa/setup`, `POST /auth/mfa/verify` | Logged in | TOTP |
 | Student | `GET/PATCH /students/me` | Student | Own profile |
@@ -112,7 +115,14 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 | Courses | `GET /courses`, `GET /videos/:id/stream-url` | Student | Learn from college videos |
 | Courses | `POST /videos/upload-url`, `POST /videos` | Faculty | Upload and register video |
 | Library | `GET /library/books?query=&category=&available=` | Student, college | Search books |
-| Library | `POST/PATCH/DELETE /library/books` | Librarian | Manage books |
+| Library | `POST /library/books` | Librarian, college admin | Add a book |
+| Library | `PATCH /library/books/:id`, `DELETE /library/books/:id` | Librarian, college admin | Edit, or hide (soft delete) |
+| Library | `POST /library/books/:id/stock` | Librarian, college admin | Add or reduce copies with a reason |
+| Library | `POST /library/books/import/preview`, `POST /library/books/import/commit` | Librarian, college admin | CSV import in two steps |
+| Library | `POST /library/issues`, `POST /library/issues/:id/return` | Librarian | Issue by Student ID, mark returned |
+| Library | `GET /library/reports/:type` | Librarian, college admin | out-of-stock, low-stock, overdue, most-issued |
+| Library | `GET /library/stock-log` | Librarian, college admin | History of stock changes |
+| College | `POST /college/student-ids/import` | College admin | Upload valid Student ID list (CSV) |
 | Opportunities | `GET /opportunities` | Student | Browse |
 | Opportunities | `POST /opportunities` | Company, placement | Post |
 | Applications | `POST /opportunities/:id/apply` | Student | Apply |
@@ -150,6 +160,10 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 ### 6.4 Library
 - Books have total copies and available copies. Issue and return change `available_copies` inside a database transaction so the count never goes below zero.
 - Status shown to students: `IN_STOCK` when available copies > 0, otherwise `OUT_OF_STOCK`.
+- **College update screen:** the Library section lets the librarian add, edit, hide, adjust stock, import, issue, and return. Every change writes a row to `book_stock_log` (who, when, how many, reason) in the same transaction.
+- **CSV import (two steps):** (1) *preview*: the file is parsed on the server (CSV only, maximum 2 MB and 2,000 rows), every row is validated, and the user sees which rows are valid and which have errors; nothing is saved. (2) *commit*: only valid rows are saved, in one transaction. Cells starting with `=`, `+`, `-`, or `@` are neutralised so they cannot run as spreadsheet formulas when exported later.
+- **Stock adjustments** cannot make `available_copies` negative or greater than `total_copies`; lost or damaged copies reduce `total_copies` and are recorded with a reason.
+- **Issue by Student ID:** the librarian types the Student ID; the API looks it up **inside the librarian's own college only**.
 
 ### 6.5 Background Verification
 1. Company sends a request naming the student and the details it wants (for example enrolment, course, marks, attendance, conduct).
@@ -174,7 +188,7 @@ Use the hosting provider's secret manager. Provide a `.env.example` with fake va
 | Unit | Vitest / Jest | Services, validators, scoring logic |
 | API / integration | Supertest + test database | Every endpoint, including role and ownership checks |
 | End-to-end | Playwright | Main flows for each role |
-| Security | ESLint security rules, Semgrep, `npm audit`, OWASP ZAP | See security.md |
+| Security | ESLint security rules, Semgrep, `npm audit`, OWASP ZAP | See UniBridge_security.md |
 | Load | k6 | Login, search, and video URL endpoints |
 
 Access-control tests are required: for each endpoint, a test proves that other roles and other colleges' users get `403` or `404`.

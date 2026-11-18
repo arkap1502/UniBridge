@@ -1,10 +1,10 @@
-# Security Guide: CampusConnect
+# Security Guide: UniBridge
 
 | | |
 |---|---|
 | Version | 0.1 (Draft) |
 | Purpose | How this website is protected against common web attacks |
-| Related docs | Techspec.md, Schema.md, Rules.md, Tracker.md |
+| Related docs | UniBridge_Techspec.md, UniBridge_Schema.md, UniBridge_Rules.md, UniBridge_Tracker.md |
 
 ---
 
@@ -154,6 +154,8 @@ app.use(helmet({
 - **Email verification** before first login.
 - **MFA (TOTP)** required for college, company, and platform admin accounts; offered to students.
 - Password reset tokens: 32 random bytes, stored **hashed**, single use, expire in 30 minutes. After a reset, all sessions for that user are ended.
+- **Login uses an organisation ID plus a personal ID plus a password** (College ID or Company ID, then Student ID, Staff ID, or Recruiter ID). These IDs are **identifiers, not secrets**: knowing a Student ID must never be enough to get in, and nothing is granted on the strength of an ID alone. The server resolves the organisation first, then looks up the user **inside that organisation**, so the same Student ID in two colleges never collides.
+- Wrong College ID, wrong member ID, wrong password, locked account, and unapproved account all return the **same generic message** and take about the same time, so attackers cannot discover which IDs exist. The optional organisation-name lookup on the login page is rate limited and returns the same shape for unknown codes.
 - Login and reset errors are **generic** ("Email or password is incorrect"); the reset page says "If the email exists, we sent a link."
 - Colleges and companies must be **approved** by the platform admin; students are approved by their college.
 - Admin actions need a recent login (re-authentication) for sensitive changes.
@@ -167,7 +169,7 @@ const ok = await argon2.verify(storedHash, password);
 ### 4.2 Brute Force and Credential Stuffing
 
 **Defences**
-- Rate limits **per IP** and **per account** on login, register, password reset, and MFA endpoints.
+- Rate limits **per IP**, **per account**, and **per organisation ID** (to catch someone trying many Student IDs in one college) on login, register, password reset, and MFA endpoints.
 - After repeated failures, slow responses and temporarily lock the account; email the owner.
 - CAPTCHA (for example Cloudflare Turnstile) after several failures.
 - MFA makes stolen passwords far less useful.
@@ -322,6 +324,25 @@ const student = await prisma.student.findFirst({
 if (!student) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
 ```
 
+### 6.6 CSV Import (Library and Student ID List)
+
+**Risk:** a bad file can crash the importer, fill the database with junk, or carry spreadsheet formulas that run when someone later opens an export.
+
+**Defences**
+- **CSV only** (not Excel files, which contain XML). Maximum 2 MB and 2,000 rows; the upload is rejected if larger.
+- Parse on the server with a streaming CSV parser; validate every cell with Zod (type, length, allowed characters).
+- **Two steps:** *preview* saves nothing and shows errors; *commit* saves only valid rows inside one transaction.
+- **Formula injection:** any cell starting with `=`, `+`, `-`, `@`, tab, or carriage return is prefixed with a single quote (or rejected) so it cannot execute as a formula in Excel or Sheets later.
+- Only the librarian or college admin of that college can import, and every row is saved with that college's ID taken from the session, never from the file.
+- Imports are rate limited, logged in `audit_logs` and `book_stock_log`, and the original file is not kept.
+
+### 6.7 Library Changes and Stock Integrity
+
+- Only `LIBRARIAN` and `COLLEGE_ADMIN` roles of the **same college** can add, edit, hide, or adjust books; students have read-only access.
+- Stock changes and issue/return run in a **database transaction with a row lock** so two librarians cannot push the count below zero.
+- Every change is written to `book_stock_log` (who, when, how many, why), which cannot be edited from the app.
+- Student ID typed when issuing a book is searched **inside the librarian's college only**.
+
 ## 7. Malware and Ransomware
 
 **Defences**
@@ -429,6 +450,8 @@ Keep a contact list: tech lead, hosting support, domain registrar, legal adviser
 - [ ] No shell commands, `eval`, or dynamic imports using user input
 - [ ] CSRF tokens on every state-changing request; strict CORS
 - [ ] Every route has authentication, role, and ownership checks
+- [ ] Login: organisation ID + member ID + password; identical generic errors; per-organisation rate limit
+- [ ] Library and Student ID imports: CSV only, size and row limits, preview step, formula-injection protection
 - [ ] Access-control tests pass for every endpoint
 - [ ] Resume visibility and background-check consent enforced in queries
 - [ ] Uploads: type, size, signature check, antivirus, private bucket, signed URLs

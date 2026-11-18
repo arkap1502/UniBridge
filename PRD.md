@@ -4,13 +4,13 @@
 |---|---|
 | Version | 0.1 (Draft) |
 | Status | Planning |
-| Related docs | Techspec.md, AppFlow.md, Schema.md, Implementationplan.md, Tracker.md, Rules.md, security.md |
+| Related docs | UniBridge_Techspec.md, UniBridge_AppFlow.md, UniBridge_Schema.md, UniBridge_Implementationplan.md, UniBridge_Tracker.md, UniBridge_Rules.md, UniBridge_security.md |
 
 ---
 
 ## 1. Purpose
 
-CampusConnect is a web platform that connects **students**, **colleges**, and **companies** in one place. Students build resumes and improve their domain knowledge every day. Colleges track that improvement, teach online, run their library, and help with placements. Companies from any field search resumes, hire, and verify a student's background with the college.
+UniBridge is a web platform that connects **students**, **colleges**, and **companies** in one place. Students build resumes and improve their domain knowledge every day. Colleges track that improvement, teach online, run their library, and help with placements. Companies from any field search resumes, hire, and verify a student's background with the college.
 
 ## 2. Vision and Goals
 
@@ -22,7 +22,7 @@ CampusConnect is a web platform that connects **students**, **colleges**, and **
 | G2 | Give colleges visibility into student progress | Colleges use the progress dashboard weekly |
 | G3 | Make hiring easier for companies | Companies find candidates and post openings without leaving the platform |
 | G4 | Build trust in student data | Background checks are answered by the college inside the platform |
-| G5 | Keep everyone's data safe | No critical security issues at launch (see security.md) |
+| G5 | Keep everyone's data safe | No critical security issues at launch (see UniBridge_security.md) |
 
 ## 3. Users and Roles
 
@@ -77,7 +77,8 @@ Each role has its own registration and login flow.
 - As a college, I can see student progress by department, year, or individual.
 - As a placement officer, I can post and share internships and jobs for this year and see who applied or got placed.
 - As a placement officer, I can answer a company's background-check request.
-- As a librarian, I can add books, set categories, and update stock.
+- As a librarian, I can add books, edit them, import many at once from a CSV file, update stock, and issue and return books from the Library section.
+- As a user on the login page, I enter my College or Company ID, my own ID, and my password, so the platform knows exactly who I am and where I belong.
 
 ### Company
 - As a recruiter, I can create a company profile and get it approved.
@@ -105,12 +106,16 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | AUTH-06 | Platform admin approves colleges and companies | M |
 | AUTH-07 | College confirms each student (roll number / college email) | M |
 | AUTH-08 | Multi-factor authentication for college, company, and admin accounts | S |
+| AUTH-09 | Login page asks for organisation ID (College ID or Company ID), the user's own ID (Student ID, Staff ID, or Recruiter ID), and password | M |
+| AUTH-10 | Platform issues a unique College ID and Company ID when the organisation is approved | M |
+| AUTH-11 | College can upload a list of valid Student IDs (CSV); matching students are linked automatically | S |
+| AUTH-12 | Registration collects the full details listed in UniBridge_README.md (Login and IDs) for each role | M |
 
 ### 6.2 Student
 
 | ID | Requirement | Priority |
 |----|-------------|----------|
-| STU-01 | Profile: personal details, college, department, year, domain | M |
+| STU-01 | Profile: personal details, College ID, Student ID, department, year, domain | M |
 | STU-02 | Resume builder: education, skills, projects, experience, certificates | M |
 | STU-03 | Resume templates and PDF download | M |
 | STU-04 | Resume visibility setting: private / visible to companies | M |
@@ -133,6 +138,20 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | COL-06 | Announcements to students | S |
 | COL-07 | Receive and answer background-check requests | M |
 | COL-08 | Manage staff accounts and their permissions | S |
+
+### 6.3.1 College Library Management
+
+| ID | Requirement | Priority |
+|----|-------------|----------|
+| LIB-01 | Dedicated Library section in the college dashboard, available to librarian and college admin only | M |
+| LIB-02 | Add a book: title, author, ISBN, publisher, edition, language, category, shelf location, copies | M |
+| LIB-03 | Edit book details; remove a book (hidden, not erased) | M |
+| LIB-04 | Update stock: add copies, or reduce copies for lost, damaged, or correction, with a reason | M |
+| LIB-05 | Bulk import of books from a CSV file, with a preview and error list before saving | S |
+| LIB-06 | Issue a book to a student by Student ID with a due date; mark returned | M |
+| LIB-07 | Reports: out of stock, low stock, overdue, most issued | S |
+| LIB-08 | History log of every stock change and who made it | M |
+| LIB-09 | Students see updated stock status immediately (In stock with copies, or Out of stock) | M |
 
 ### 6.4 Company
 
@@ -158,14 +177,14 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 
 | Area | Requirement |
 |------|-------------|
-| Security | Follows security.md: all listed web attack classes are blocked or heavily mitigated |
+| Security | Follows UniBridge_security.md: all listed web attack classes are blocked or heavily mitigated |
 | Privacy | Resume shared only when the student allows it; background checks share only consented details |
 | Performance | Pages load in under 3 seconds on a normal connection; API p95 under 500 ms |
 | Availability | 99.5% target in the first year; daily backups |
 | Scalability | Handle 10,000 students and 200 companies without redesign |
 | Accessibility | Meets WCAG 2.1 AA basics (keyboard use, contrast, labels) |
 | Compatibility | Latest Chrome, Edge, Firefox, Safari; works on mobile screens |
-| Maintainability | Follows Rules.md; test coverage on auth, access control, and core flows |
+| Maintainability | Follows UniBridge_Rules.md; test coverage on auth, access control, and core flows |
 
 ## 8. Success Metrics
 
@@ -191,7 +210,7 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | Misuse of student data | Privacy harm | Consent, access logs, minimum data sharing |
 | Large video storage and bandwidth cost | Budget | Size limits, compression, CDN, signed URLs |
 | Not enough domain question content | Low engagement | Start with a few domains, let colleges add questions |
-| Cyber attacks | Data loss, downtime | security.md, testing before launch |
+| Cyber attacks | Data loss, downtime | UniBridge_security.md, testing before launch |
 
 ## 11. Release Plan
 

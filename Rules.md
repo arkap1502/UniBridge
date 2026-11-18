@@ -1,10 +1,10 @@
-# Project Rules: CampusConnect
+# Project Rules: UniBridge
 
 | | |
 |---|---|
 | Version | 0.1 (Draft) |
 | Applies to | Every developer, and any AI coding assistant working on this repository |
-| Related docs | PRD.md, Techspec.md, Schema.md, security.md, Tracker.md |
+| Related docs | UniBridge_PRD.md, UniBridge_Techspec.md, UniBridge_Schema.md, UniBridge_security.md, UniBridge_Tracker.md |
 
 These rules keep the code consistent, safe, and easy to maintain. If a rule must be broken, write the reason in the pull request.
 
@@ -12,7 +12,7 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 
 ## 1. Golden Rules
 
-1. **Security first.** If a feature and `security.md` conflict, security wins.
+1. **Security first.** If a feature and `UniBridge_security.md` conflict, security wins.
 2. **Never trust input.** Everything from the browser, files, URLs, and third parties is validated on the server.
 3. **Check access on every request.** Login check, role check, and ownership check (same college, own record).
 4. **Least privilege.** Users, database accounts, API keys, and storage buckets get only what they need.
@@ -24,15 +24,15 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 
 | Need | Read first |
 |------|-----------|
-| What to build | `PRD.md` |
-| How it is built | `Techspec.md` |
-| Screens and flows | `AppFlow.md` |
-| Tables and columns | `Schema.md` |
-| Order of work | `Implementationplan.md` |
-| Current status | `Tracker.md` |
-| Safety requirements | `security.md` |
+| What to build | `UniBridge_PRD.md` |
+| How it is built | `UniBridge_Techspec.md` |
+| Screens and flows | `UniBridge_AppFlow.md` |
+| Tables and columns | `UniBridge_Schema.md` |
+| Order of work | `UniBridge_Implementationplan.md` |
+| Current status | `UniBridge_Tracker.md` |
+| Safety requirements | `UniBridge_security.md` |
 
-- Before starting a task, find it in `Tracker.md` and mark it in progress.
+- Before starting a task, find it in `UniBridge_Tracker.md` and mark it in progress.
 - After finishing, mark it done and note anything that changed.
 - Do not invent endpoints, tables, or roles that are not in the docs. If something is missing, add it to the docs first (or ask), then build it.
 
@@ -55,7 +55,7 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 - Layers: `routes` → `controller` → `service` → database. Controllers never contain business logic; services never read `req` or `res`.
 - Every route has, in order: rate limit, authentication, role check, input validation (Zod), then the handler.
 - Use **Prisma** or parameterised queries only. Never build SQL by joining strings.
-- Return the standard error shape from `Techspec.md`. Never return stack traces, SQL errors, or internal paths.
+- Return the standard error shape from `UniBridge_Techspec.md`. Never return stack traces, SQL errors, or internal paths.
 - All list endpoints are paginated with a maximum page size.
 - Use database transactions for anything that changes more than one row (library issue and return, approvals, verification steps).
 - Never use `eval`, `new Function`, or shell commands with user input. If a process must run, use `execFile` with a fixed program and an argument array.
@@ -85,7 +85,7 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 - Branches: `main` (always deployable), `feat/<short-name>`, `fix/<short-name>`.
 - Never commit directly to `main`.
 - Commit messages: `type: short summary` (`feat: add resume visibility toggle`). Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `security`.
-- Pull requests are small, have a description, link the `Tracker.md` task, and need one review.
+- Pull requests are small, have a description, link the `UniBridge_Tracker.md` task, and need one review.
 - A pull request cannot merge unless CI passes: lint, type-check, tests, dependency audit, secret scan.
 - Never commit `.env` files, keys, dumps, or real student data.
 
@@ -98,7 +98,7 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 
 ## 9. Security Rules (Non-Negotiable)
 
-- Follow `security.md`. The most important points:
+- Follow `UniBridge_security.md`. The most important points:
   - Passwords use Argon2id. Sessions are `HttpOnly`, `Secure`, and rotate on login.
   - All state-changing requests are protected against CSRF.
   - File uploads are limited by type and size, stored in a private bucket with generated names, and scanned.
@@ -123,7 +123,7 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 - Do not weaken a security control to make a test pass or to save time.
 - Never place real keys, passwords, or tokens in code, examples, or commit messages; use placeholders.
 - When unsure about a requirement, ask instead of guessing.
-- After finishing a task, update `Tracker.md` and list the files you changed.
+- After finishing a task, update `UniBridge_Tracker.md` and list the files you changed.
 - Generated code is reviewed like any other code: it must pass lint, tests, and the security checklist.
 
 ## 12. Review Checklist (for every pull request)
@@ -134,5 +134,5 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 - [ ] Errors do not leak internals
 - [ ] Sensitive actions are audit logged
 - [ ] Tests added, including access-control tests
-- [ ] Docs and `Tracker.md` updated
+- [ ] Docs and `UniBridge_Tracker.md` updated
 - [ ] No secrets or real personal data in the change

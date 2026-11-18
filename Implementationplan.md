@@ -1,18 +1,18 @@
-# Implementation Plan: CampusConnect
+# Implementation Plan: UniBridge
 
 | | |
 |---|---|
 | Version | 0.1 (Draft) |
-| Related docs | PRD.md, Techspec.md, Schema.md, Tracker.md, Rules.md, security.md |
+| Related docs | UniBridge_PRD.md, UniBridge_Techspec.md, UniBridge_Schema.md, UniBridge_Tracker.md, UniBridge_Rules.md, UniBridge_security.md |
 
-> Time estimates assume one to three developers working part time. Adjust them as the team becomes clearer. Progress is recorded in `Tracker.md`.
+> Time estimates assume one to three developers working part time. Adjust them as the team becomes clearer. Progress is recorded in `UniBridge_Tracker.md`.
 
 ---
 
 ## 1. Approach
 
 - Build in **thin vertical slices**: each phase ends with something that works from the browser to the database.
-- **Security is part of every phase**, not a final step. Each phase has a security task list taken from `security.md`.
+- **Security is part of every phase**, not a final step. Each phase has a security task list taken from `UniBridge_security.md`.
 - Write the access-control test for an endpoint at the same time as the endpoint.
 - A phase is done only when its **exit criteria** are met.
 
@@ -35,7 +35,7 @@ Total: about 16 weeks.
 ### Phase 0: Setup and Foundations (Week 1)
 
 **Tasks**
-- Create the repository and folder layout from `Techspec.md`.
+- Create the repository and folder layout from `UniBridge_Techspec.md`.
 - Set up TypeScript, ESLint, Prettier, and commit hooks.
 - Set up PostgreSQL, Redis, and Prisma; add the first migration (extensions, enums).
 - Create the Express app with health check, structured logging, and error handler.
@@ -56,6 +56,9 @@ Total: about 16 weeks.
 **Tasks**
 - Tables: users, email_tokens, colleges, departments, companies, staff, students, audit_logs.
 - Registration for student, college, and company; email verification.
+- Platform issues a unique College ID and Company ID when an organisation is approved; staff, recruiter, and student IDs are stored per organisation.
+- Registration forms collect the full details listed in `UniBridge_README.md` (Login and IDs).
+- Login page with role tabs: organisation ID + member ID + password; generic errors; "Forgot my ID" sent to the registered email.
 - Login and logout with Redis sessions; CSRF tokens.
 - Password reset; password strength and breached-password check.
 - Role middleware and ownership checks.
@@ -99,7 +102,11 @@ Total: about 16 weeks.
 - Analytics: scores by department, year, and student.
 - Courses and videos: pre-signed upload, scan status, signed streaming URLs, progress saving.
 - Student learning pages.
-- Library: categories, books, stock, issue and return (transactional), student search.
+- Library section for colleges: add, edit, hide books; stock adjustments with reasons; stock log.
+- Library CSV import with preview and commit; formula-injection protection.
+- Library issue by Student ID, return, and reports (out of stock, low stock, overdue, most issued).
+- Student library search with live stock status.
+- Optional Student ID list upload (CSV) so students are linked automatically at registration.
 - Announcements.
 - Staff accounts and permissions.
 
@@ -143,12 +150,12 @@ Total: about 16 weeks.
 - Full audit trail for every status change.
 
 **Exit criteria**
-- The full flow in `AppFlow.md` section 6 works, including rejection and expiry.
+- The full flow in `UniBridge_AppFlow.md` section 6 works, including rejection and expiry.
 
 ### Phase 6: Hardening, Testing, and Launch (Weeks 15 to 16)
 
 **Tasks**
-- Complete the pre-launch checklist in `security.md`.
+- Complete the pre-launch checklist in `UniBridge_security.md`.
 - Run OWASP ZAP and Semgrep; fix findings.
 - Independent review of authentication and access control.
 - Load test with k6 (login, search, video URL, daily test).
@@ -160,7 +167,7 @@ Total: about 16 weeks.
 
 **Exit criteria**
 - No open critical or high security issues.
-- Performance targets in `Techspec.md` are met.
+- Performance targets in `UniBridge_Techspec.md` are met.
 - Restore from backup tested successfully.
 
 ## 4. Dependencies Between Phases
@@ -184,13 +191,13 @@ Phases 2 and 3 can run in parallel if there is more than one developer.
 - Input validated and access control checked.
 - Tests written and passing, including role and ownership tests.
 - No new lint, type, or dependency-audit warnings.
-- Docs updated if behaviour changed, and `Tracker.md` updated.
+- Docs updated if behaviour changed, and `UniBridge_Tracker.md` updated.
 
 ## 6. Risks to Watch
 
 | Risk | Early warning | Response |
 |------|---------------|----------|
-| Scope grows | New "must have" items appear mid-phase | Move them to the next release in `Tracker.md` |
+| Scope grows | New "must have" items appear mid-phase | Move them to the next release in `UniBridge_Tracker.md` |
 | Video cost or speed | Large files, slow playback | Lower limits, use a managed video service |
 | Too few questions | Daily tests repeat | Let colleges add questions; start with fewer domains |
 | Security fixes late | Many findings in Phase 6 | Run scans every phase, not only at the end |
@@ -200,4 +207,4 @@ Phases 2 and 3 can run in parallel if there is more than one developer.
 - Weekly dependency updates and monthly access-control review.
 - Review audit logs and alerts weekly.
 - Collect feedback from one pilot college and one pilot company before wider rollout.
-- Plan v1.0 and later features from `PRD.md` section 11.
+- Plan v1.0 and later features from `UniBridge_PRD.md` section 11.

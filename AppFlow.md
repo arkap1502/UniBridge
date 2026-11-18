@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | 0.1 (Draft) |
-| Related docs | PRD.md, Techspec.md, Schema.md |
+| Related docs | UniBridge_PRD.md, UniBridge_Techspec.md, UniBridge_Schema.md |
 
 This document shows how each person moves through the website: what they see, what they can do, and what happens next.
 
@@ -57,6 +57,34 @@ flowchart TD
 - Login errors never say whether the email or password was wrong.
 - After too many failed attempts the account is slowed down and the owner is emailed.
 - Forgot password: email link, valid 30 minutes, one use.
+
+### Login page
+
+```mermaid
+flowchart TD
+  L[Login page] --> R{Select role}
+  R -->|Student| S[College ID + Student ID + Password]
+  R -->|College staff| C[College ID + Staff ID + Password]
+  R -->|Company recruiter| P[Company ID + Recruiter ID + Password]
+  R -->|Platform admin| A[Email + Password]
+  S --> V[Server checks organisation, member ID, password, account status]
+  C --> V
+  P --> V
+  A --> V
+  V -->|Any part wrong| E[Same generic error]
+  V -->|Correct| M{MFA required?}
+  M -->|Yes| T[Enter 6-digit code] --> D[Role dashboard]
+  M -->|No| D
+```
+
+| Role tab | Field 1 | Field 2 | Field 3 |
+|----------|---------|---------|---------|
+| Student | College ID (`COL-...`) | Student ID | Password |
+| College staff | College ID (`COL-...`) | Staff ID | Password |
+| Company | Company ID (`CMP-...`) | Recruiter ID | Password |
+| Platform admin | Email | Password | Code |
+
+The College ID or Company ID field can show the organisation's name after the user types the code, so they can confirm it is the right one. Links on the page: Forgot password, Forgot my ID (sent to the registered email), Register.
 
 ## 3. Student Flow
 
@@ -120,7 +148,7 @@ flowchart TD
 | Students | `/college/students` | College admin |
 | Analytics | `/college/analytics` | Admin, faculty, placement |
 | Videos | `/college/videos` | Faculty |
-| Library | `/college/library` | Librarian |
+| Library | `/college/library` | Librarian, college admin |
 | Placements | `/college/placements` | Placement officer |
 | Verifications | `/college/verifications` | Placement officer |
 | Staff | `/college/staff` | College admin |
@@ -196,6 +224,35 @@ flowchart LR
   C -->|available = 0| E[Show Out of stock]
   D --> F[Student returns book] --> G[available + 1]
 ```
+
+## 8A. College Library Update Flow
+
+```mermaid
+flowchart TD
+  LD[College dashboard] --> LS[Library section]
+  LS --> A1[Add book] --> A2[Fill details and copies] --> A3[Save]
+  LS --> E1[Search own books] --> E2[Edit details or hide book]
+  LS --> ST1[Update stock] --> ST2[Add copies or reduce with reason] --> ST3[Saved + stock log entry]
+  LS --> IM1[Import CSV] --> IM2[Preview: valid rows and errors] --> IM3[Confirm] --> IM4[Valid rows saved]
+  LS --> IS1[Issue book] --> IS2[Enter Student ID + due date] --> IS3[Available copies - 1]
+  LS --> RT1[Return book] --> RT2[Available copies + 1]
+  LS --> RP[Reports: out of stock, low stock, overdue, most issued]
+  A3 --> SV[Students see updated status]
+  ST3 --> SV
+  IM4 --> SV
+```
+
+| Page | Route | Who |
+|------|-------|-----|
+| Library home and search | `/college/library` | Librarian, college admin |
+| Add book | `/college/library/books/new` | Librarian, college admin |
+| Edit book and stock | `/college/library/books/:id` | Librarian, college admin |
+| CSV import | `/college/library/import` | Librarian, college admin |
+| Issue and return | `/college/library/issues` | Librarian |
+| Reports | `/college/library/reports` | Librarian, college admin |
+| Stock history | `/college/library/history` | Librarian, college admin |
+
+CSV columns: `title, author, isbn, publisher, edition, language, category, shelf_location, copies`. A sample file can be downloaded from the import page.
 
 ## 9. Opportunity and Application Flow
 

@@ -1,4 +1,4 @@
-# Project Tracker: CampusConnect
+# Project Tracker: UniBridge
 
 | | |
 |---|---|
@@ -43,6 +43,10 @@
 - [ ] College registration
 - [ ] Company registration
 - [ ] Email verification
+- [ ] College ID and Company ID issued on approval
+- [ ] Registration forms with full details per role
+- [ ] Login page: organisation ID + member ID + password
+- [ ] Generic login errors and per-organisation rate limit
 - [ ] Login, logout, Redis sessions
 - [ ] CSRF protection
 - [ ] Password reset
@@ -75,7 +79,12 @@
 - [ ] Upload scan job
 - [ ] Signed streaming URLs
 - [ ] Student learning pages and progress saving
-- [ ] Library: categories and books
+- [ ] Library section: add, edit, hide books
+- [ ] Library: categories
+- [ ] Library: stock adjustments and stock log
+- [ ] Library: CSV import (preview + commit)
+- [ ] Library: reports (out of stock, low stock, overdue, most issued)
+- [ ] Student ID list upload (CSV)
 - [ ] Library: issue and return (transactional)
 - [ ] Library: student search and stock status
 - [ ] Announcements
@@ -103,7 +112,7 @@
 - [ ] Notification preferences
 
 ### Phase 6: Hardening, Testing, Launch
-- [ ] security.md pre-launch checklist complete
+- [ ] UniBridge_security.md pre-launch checklist complete
 - [ ] OWASP ZAP scan and fixes
 - [ ] Semgrep scan and fixes
 - [ ] Independent review: auth and access control
@@ -120,7 +129,7 @@
 
 ## 3. Security Status
 
-Track each protection from `security.md`.
+Track each protection from `UniBridge_security.md`.
 
 | Area | Status | Notes |
 |------|--------|-------|
@@ -140,6 +149,8 @@ Track each protection from `security.md`.
 | XXE | [ ] | |
 | Upload and malware protection | [ ] | |
 | Dependency scanning | [ ] | |
+| Login identifiers (org ID + member ID) | [ ] | |
+| CSV import protections | [ ] | |
 | Access control (IDOR) tests | [ ] | |
 | Backups and recovery | [ ] | |
 
@@ -155,7 +166,7 @@ Track each protection from `security.md`.
 
 | # | Question | Owner | Status |
 |---|----------|-------|--------|
-| 1 | Final product name (CampusConnect is a placeholder) | | Open |
+| 1 | Final product name | | Decided: UniBridge |
 | 2 | Who writes the first question banks per domain? | | Open |
 | 3 | Which fields can a background check include? | | Open |
 | 4 | Which regions and laws apply (data protection, student data)? | | Open |

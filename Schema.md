@@ -1,12 +1,10 @@
-# Database Schema: CampusConnect
+# Database Schema: UniBridge
 
 | | |
 |---|---|
 | Version | 0.1 (Draft) |
 | Database | PostgreSQL 16 |
-| Related docs | Techspec.md, PRD.md, security.md |
-
-> You typed `Shema.md`; this file is named `Schema.md`. Rename it if you prefer the other spelling.
+| Related docs | UniBridge_Techspec.md, UniBridge_PRD.md, UniBridge_security.md |
 
 ---
 
@@ -16,7 +14,7 @@
 - Every table has `created_at` and `updated_at` (`timestamptz`).
 - Soft delete (`deleted_at`) for users, resumes, and content; hard delete only through a reviewed admin job.
 - Money is not stored (no payments in MVP).
-- Every query touching student, resume, or verification data must be scoped by owner or college (see `security.md`).
+- Every query touching student, resume, or verification data must be scoped by owner or college (see `UniBridge_security.md`).
 - Enums are real PostgreSQL enum types.
 
 ## 2. Entity Relationship Overview
@@ -66,6 +64,7 @@ CREATE TYPE application_status AS ENUM
 CREATE TYPE verification_status AS ENUM
   ('REQUESTED','STUDENT_APPROVED','STUDENT_REJECTED','COLLEGE_RESPONDED','CLOSED','EXPIRED');
 CREATE TYPE token_purpose AS ENUM ('VERIFY_EMAIL','RESET_PASSWORD');
+CREATE TYPE stock_reason AS ENUM ('ADDED','LOST','DAMAGED','CORRECTION','IMPORTED','ISSUED','RETURNED');
 ```
 
 ## 4. Tables
@@ -103,10 +102,19 @@ CREATE TABLE email_tokens (
 CREATE TABLE colleges (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name         text NOT NULL,
-  code         text UNIQUE NOT NULL,            -- college code students use to join
+  code         text UNIQUE NOT NULL,            -- College ID, e.g. COL-7K2M9X, issued on approval; used at login
+  college_type text,                            -- government, private, autonomous, ...
+  university   text,                            -- affiliation
+  registration_no text,                         -- affiliation / registration number
+  address      text,
   city         text,
   state        text,
+  pincode      text,
+  official_email citext,
+  phone        text,
   website      text,
+  contact_person text,
+  contact_designation text,
   status       account_status NOT NULL DEFAULT 'PENDING',
   approved_by  uuid REFERENCES users(id),
   approved_at  timestamptz,
@@ -124,16 +132,25 @@ CREATE TABLE departments (
 CREATE TABLE college_staff (
   user_id     uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   college_id  uuid NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+  staff_id    text NOT NULL,                    -- Staff ID used at login
   full_name   text NOT NULL,
-  designation text
+  designation text,
+  UNIQUE (college_id, staff_id)
 );
 
 CREATE TABLE companies (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code        text UNIQUE,                      -- Company ID, e.g. CMP-4R8T1B, issued on approval; used at login
   name        text NOT NULL,
+  registration_no text,                         -- CIN or GSTIN
   industry    text,
+  address     text,
+  city        text,
+  state       text,
   website     text,
   size_band   text,
+  official_email citext,
+  phone       text,
   description text,
   status      account_status NOT NULL DEFAULT 'PENDING',
   approved_by uuid REFERENCES users(id),
@@ -145,8 +162,10 @@ CREATE TABLE companies (
 CREATE TABLE company_users (
   user_id     uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   company_id  uuid NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  recruiter_id text NOT NULL,                   -- Recruiter ID used at login
   full_name   text NOT NULL,
-  job_title   text
+  job_title   text,
+  UNIQUE (company_id, recruiter_id)
 );
 ```
 
@@ -164,7 +183,7 @@ CREATE TABLE students (
   department_id  uuid REFERENCES departments(id),
   domain_id      uuid REFERENCES domains(id),
   full_name      text NOT NULL,
-  roll_number    text NOT NULL,
+  roll_number    text NOT NULL,                 -- this is the Student ID used at login (unique inside the college)
   course         text,
   admission_year int,
   graduation_year int,
@@ -175,6 +194,18 @@ CREATE TABLE students (
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now(),
   UNIQUE (college_id, roll_number)
+);
+
+-- Optional: list of valid Student IDs uploaded by the college (CSV)
+CREATE TABLE student_roster (
+  college_id    uuid NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+  student_id_no text NOT NULL,                  -- same as students.roll_number
+  full_name     text,
+  department    text,
+  course        text,
+  graduation_year int,
+  claimed_by    uuid REFERENCES students(user_id),   -- set when the student registers
+  PRIMARY KEY (college_id, student_id_no)
 );
 
 CREATE TABLE resumes (
@@ -322,12 +353,29 @@ CREATE TABLE books (
   title            text NOT NULL,
   author           text,
   isbn             text,
+  publisher        text,
+  edition          text,
+  language         text,
   shelf_location   text,
   total_copies     int NOT NULL CHECK (total_copies >= 0),
   available_copies int NOT NULL CHECK (available_copies >= 0 AND available_copies <= total_copies),
   created_at       timestamptz NOT NULL DEFAULT now(),
-  updated_at       timestamptz NOT NULL DEFAULT now()
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  deleted_at       timestamptz                      -- hidden books keep their history
 );
+
+-- Every stock change is recorded (who, when, how many, why)
+CREATE TABLE book_stock_log (
+  id          bigserial PRIMARY KEY,
+  book_id     uuid NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  college_id  uuid NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+  change_by   uuid NOT NULL REFERENCES users(id),
+  copies_delta int NOT NULL,                     -- +5, -1, ...
+  reason      stock_reason NOT NULL,
+  note        text,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
 
 CREATE TABLE book_issues (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -463,7 +511,9 @@ Sessions live in Redis (not in PostgreSQL), keyed by a random session ID.
 | test_attempts | `(student_id, test_date DESC)` | Progress history |
 | questions | `(domain_id, topic_id, active)` | Picking daily questions |
 | videos | `(course_id, position)` | Course page |
-| books | GIN on `to_tsvector(title or author)`, `(college_id, category_id)` | Library search |
+| books | GIN on `to_tsvector(title or author)`, `(college_id, category_id)`, `(college_id, isbn)` | Library search and duplicate check on import |
+| book_stock_log | `(book_id, created_at DESC)`, `(college_id, created_at DESC)` | Stock history |
+| book_issues | `(college_id via book)`, `(student_id, returned_at)`, `(due_on) WHERE returned_at IS NULL` | Overdue report |
 | opportunities | `(is_open, domain_id, deadline)` | Job browsing |
 | applications | `(student_id)`, `(opportunity_id, status)` | Tracking and applicants |
 | verification_requests | `(college_id, status)`, `(student_id, status)` | Queues |
@@ -478,7 +528,8 @@ Sessions live in Redis (not in PostgreSQL), keyed by a random session ID.
 | Resume | The student; companies | Companies only when `visibility = COMPANY_VISIBLE`, student `college_approved`, and account `ACTIVE` |
 | Test attempts | The student; staff of the same college | Same college only |
 | Videos | Students and staff of the owning college | Signed URL issued after check |
-| Books | Same college | Library search is limited to the student's own college |
+| Books | Same college | Library search is limited to the student's own college; only librarian and college admin can change books or stock |
+| Login lookup | Server only | Organisation found by `colleges.code` / `companies.code`, then user by Student ID, Staff ID, or Recruiter ID inside that organisation |
 | Verification response | The requesting company | Only fields in `fields_approved` |
 | Audit logs | Platform admin | Read-only |
 
