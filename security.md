@@ -1,0 +1,468 @@
+# Security Guide: CampusConnect
+
+| | |
+|---|---|
+| Version | 0.1 (Draft) |
+| Purpose | How this website is protected against common web attacks |
+| Related docs | Techspec.md, Schema.md, Rules.md, Tracker.md |
+
+---
+
+## 0. An Honest Starting Point
+
+No website can be made **100% protected**. What we can do is make every attack in the list below **blocked or very hard**, using several layers so that if one fails, another still stops the attack. This is called **defense in depth**.
+
+Our approach:
+
+1. **Prevent**: write code that cannot be exploited (validation, safe queries, safe output).
+2. **Contain**: if something fails, limit the damage (least privilege, access checks, private storage).
+3. **Detect**: log and alert on suspicious activity.
+4. **Recover**: backups and an incident plan.
+5. **Verify**: test regularly (scans, reviews, drills).
+
+Because this platform holds student records, resumes, and background-check data, we also treat **broken access control** (one user reading another's data) as a top risk, even though it is not on your list. It is the most common serious web flaw.
+
+## 1. Core Principles
+
+| Principle | Meaning here |
+|-----------|--------------|
+| Never trust input | Validate type, length, format, and allowed values on the server |
+| Deny by default | A route is closed until a role is explicitly allowed |
+| Least privilege | Database user, storage keys, and staff roles get the minimum access |
+| Secure by default | Safe settings are the starting point, not an option |
+| Fail safely | Errors show generic messages; internals go only to logs |
+| Log everything sensitive | Login, approvals, resume views, downloads, verification steps |
+
+## 2. Quick Map: Attack to Defence
+
+| Attack | Main defences |
+|--------|---------------|
+| SQL injection | Prisma / parameterised queries, validation, least-privilege DB user |
+| Cross-site scripting (XSS) | React output escaping, no raw HTML, CSP with nonces, HttpOnly cookies, DOMPurify |
+| RCE / command injection | No shell commands with user input, no `eval`, sandboxed workers, dependency updates |
+| File inclusion (LFI/RFI) | No user-controlled paths or imports, generated file names, object storage |
+| Broken authentication | Argon2id, MFA, breached-password check, email verification, safe reset |
+| Brute force / credential stuffing | Rate limits per IP and per account, lockout, MFA, CAPTCHA after failures |
+| Session hijacking | Secure cookies, rotation, short timeouts, CSP, HTTPS only |
+| Clickjacking | `frame-ancestors 'none'`, `X-Frame-Options: DENY` |
+| DoS / DDoS | Cloudflare CDN and WAF, rate limits, size limits, timeouts, queues, autoscaling |
+| Man-in-the-middle | HTTPS everywhere, HSTS, TLS 1.2+, secure cookies |
+| DNS / ARP spoofing | DNSSEC, registrar lock, CAA records, HSTS, managed hosting network |
+| CSRF | SameSite cookies, CSRF tokens, Origin check |
+| Path traversal | Never build file paths from input; storage keys are random IDs |
+| SSRF | No server fetching of user URLs; allow-list; block private IP ranges |
+| XXE | No XML parsing of user data; if ever needed, disable external entities |
+| Malware / ransomware | Upload type checks and virus scan, private storage, no execution, offline backups |
+| Vulnerable components | Lockfile, `npm audit`, Dependabot, SCA scans, minimal dependencies |
+| Broken access control (IDOR) | Ownership checks in every query, UUIDs, automated access tests |
+
+## 3. Injection Attacks
+
+### 3.1 SQL Injection (SQLi)
+
+**Risk:** an attacker puts SQL into a form field to read or change the database or bypass login.
+
+**Defences**
+- Use **Prisma** query methods for all database access. They send values separately from the SQL text.
+- If raw SQL is ever needed, use the tagged template (`$queryRaw`), which parameterises values. Never use `$queryRawUnsafe` or join strings.
+- Validate every input with Zod before it reaches a query (type, length, allowed characters).
+- Sort fields and column names come from a fixed allow-list, never from the request.
+- The application database user has only `SELECT`, `INSERT`, `UPDATE`, `DELETE` on needed tables. No `DROP`, no superuser, and no `UPDATE` or `DELETE` on `audit_logs`.
+- Database errors are never shown to users.
+
+```ts
+// Safe: values are parameters
+const user = await prisma.user.findUnique({ where: { email } });
+
+// Safe raw query (tagged template parameterises ${email})
+const rows = await prisma.$queryRaw`SELECT id FROM users WHERE email = ${email}`;
+
+// NEVER do this
+// await prisma.$queryRawUnsafe(`SELECT * FROM users WHERE email = '${email}'`);
+```
+
+```ts
+// Validation with Zod
+const loginSchema = z.object({
+  email: z.string().email().max(254),
+  password: z.string().min(1).max(128),
+});
+```
+
+### 3.2 Cross-Site Scripting (XSS)
+
+**Risk:** malicious JavaScript runs in another user's browser (for example through a resume field or announcement) and steals sessions or actions.
+
+**Defences**
+- React escapes output by default. **Never** use `dangerouslySetInnerHTML` with user content.
+- If rich text is required (for example announcements), sanitise on the server and again in the browser with **DOMPurify**, allowing only a short list of safe tags.
+- **Content Security Policy (CSP)** with per-request nonces, no `unsafe-inline` and no `unsafe-eval` for scripts.
+- Session cookies are `HttpOnly`, so scripts cannot read them.
+- Validate links: only `https:` URLs are allowed in resume project links; `javascript:` is rejected.
+- PDF resumes are generated from data, not from HTML.
+- Output encoding in emails; no user HTML in emails.
+
+```ts
+// Example CSP with Helmet (nonce created per request)
+app.use((req, res, next) => { res.locals.nonce = crypto.randomBytes(16).toString('base64'); next(); });
+app.use(helmet({
+  contentSecurityPolicy: {
+    useDefaults: true,
+    directives: {
+      "default-src": ["'self'"],
+      "script-src": ["'self'", (req, res) => `'nonce-${res.locals.nonce}'`],
+      "style-src": ["'self'", "'unsafe-inline'"],   // tighten later if possible
+      "img-src": ["'self'", "data:", "https://cdn.example.com"],
+      "media-src": ["'self'", "https://videos.example.com"],
+      "connect-src": ["'self'"],
+      "object-src": ["'none'"],
+      "base-uri": ["'self'"],
+      "form-action": ["'self'"],
+      "frame-ancestors": ["'none'"],
+    },
+  },
+}));
+```
+
+### 3.3 Remote Code Execution (RCE) and Command Injection
+
+**Risk:** an attacker makes the server run commands or code.
+
+**Defences**
+- The app **never** passes user input to a shell. Do not use `exec` with strings; if a program must run, use `execFile` with a fixed program path and an argument array.
+- No `eval`, `new Function`, or dynamic `require` / `import` with user input.
+- Do not use unsafe deserialisation; data is JSON validated by Zod.
+- Uploaded files are never executed; they are stored as data in a private bucket.
+- Run the API and worker as a **non-root** user in minimal containers, with a read-only file system where possible, dropped Linux capabilities, and no secrets in the image.
+- Keep Node.js, the OS image, and dependencies updated (see section 8).
+
+### 3.4 File Inclusion (LFI / RFI)
+
+**Risk:** the server is tricked into reading or loading a local or remote file.
+
+**Defences**
+- No route or template loads a file path chosen by the user.
+- Static files are served from one fixed folder by the framework; user uploads are in object storage, not on the app server.
+- Remote includes are impossible: the app does not fetch and run remote code.
+
+## 4. Authentication and Session Attacks
+
+### 4.1 Broken Authentication
+
+**Defences**
+- Passwords hashed with **Argon2id**. Minimum length 10; check against common and breached passwords (Have I Been Pwned range API, which sends only a hash prefix).
+- **Email verification** before first login.
+- **MFA (TOTP)** required for college, company, and platform admin accounts; offered to students.
+- Password reset tokens: 32 random bytes, stored **hashed**, single use, expire in 30 minutes. After a reset, all sessions for that user are ended.
+- Login and reset errors are **generic** ("Email or password is incorrect"); the reset page says "If the email exists, we sent a link."
+- Colleges and companies must be **approved** by the platform admin; students are approved by their college.
+- Admin actions need a recent login (re-authentication) for sensitive changes.
+
+```ts
+import argon2 from 'argon2';
+const hash = await argon2.hash(password, { type: argon2.argon2id });
+const ok = await argon2.verify(storedHash, password);
+```
+
+### 4.2 Brute Force and Credential Stuffing
+
+**Defences**
+- Rate limits **per IP** and **per account** on login, register, password reset, and MFA endpoints.
+- After repeated failures, slow responses and temporarily lock the account; email the owner.
+- CAPTCHA (for example Cloudflare Turnstile) after several failures.
+- MFA makes stolen passwords far less useful.
+- Block known-breached passwords at registration and reset.
+- Alert when many different accounts fail from one IP, or one account fails from many IPs.
+
+```ts
+import rateLimit from 'express-rate-limit';
+export const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,                       // 5 attempts per 15 minutes per IP (plus a per-account counter in Redis)
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.post('/api/v1/auth/login', loginLimiter, loginHandler);
+```
+
+### 4.3 Session Hijacking
+
+**Defences**
+- Session ID is a long random value stored in Redis; the browser holds only the cookie.
+- Cookie flags: `HttpOnly`, `Secure`, `SameSite=Lax` (or `Strict`), `__Host-` prefix, no `Domain` attribute.
+- **New session ID on login** and when privileges change (prevents session fixation).
+- Idle timeout 30 minutes; absolute timeout 12 hours (shorter for admin). Sessions are ended on password change and on "log out of all devices".
+- HTTPS and HSTS everywhere, so tokens cannot be sniffed.
+- XSS defences (section 3.2) stop script-based theft.
+- Show users their active sessions and let them end any of them.
+
+```ts
+app.use(session({
+  name: '__Host-sid',
+  store: new RedisStore({ client: redis }),
+  secret: process.env.SESSION_SECRET!,
+  resave: false,
+  saveUninitialized: false,
+  rolling: true,
+  cookie: { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 30 * 60 * 1000 },
+}));
+// On login: req.session.regenerate(...) before storing the user
+```
+
+### 4.4 Clickjacking
+
+**Defences**
+- `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` on every response.
+- Sensitive actions (delete, approve, consent to background check) need an explicit confirm step.
+
+## 5. Traffic and Availability Attacks
+
+### 5.1 DoS and DDoS
+
+No single code change stops a large DDoS; it needs **edge protection plus app limits**.
+
+**Defences**
+- **Cloudflare** (or similar) in front: CDN caching, WAF, bot management, and DDoS protection. The origin server accepts traffic only from the CDN (firewall rule or authenticated origin pulls); the origin IP is not public.
+- Per-route **rate limits** (login, search, upload-URL, daily test, resume download).
+- Limits on request body size (for example 100 KB for JSON), upload size, page size (max 100), and search query length.
+- **Timeouts** on requests, database queries, and outbound calls.
+- Heavy work (email, reports, scans) runs in a **queue**, not in the request.
+- Expensive endpoints (resume search, analytics) are cached or use pagination and indexed queries.
+- Autoscaling and health checks on hosting; alert on traffic and error spikes.
+- Videos are served from storage / CDN, not through the API server.
+
+```ts
+app.use(express.json({ limit: '100kb' }));
+export const searchLimiter = rateLimit({ windowMs: 60 * 1000, limit: 30 });
+```
+
+### 5.2 Man-in-the-Middle (MitM)
+
+**Defences**
+- **HTTPS only**: redirect HTTP to HTTPS; TLS 1.2 or higher with modern ciphers; free managed certificates with auto-renewal.
+- **HSTS** with `max-age` of one year, `includeSubDomains`, and `preload` once stable.
+- All cookies `Secure`. No mixed content (CSP `upgrade-insecure-requests`).
+- Pre-signed storage URLs are HTTPS only.
+- Internal traffic (API to database, Redis, storage) uses TLS on private networks.
+
+```ts
+app.use(helmet.hsts({ maxAge: 31536000, includeSubDomains: true, preload: true }));
+```
+
+### 5.3 DNS Spoofing and ARP Spoofing
+
+**Defences**
+- Enable **DNSSEC** at the domain provider and use a trusted DNS host (Cloudflare).
+- **Registrar lock** and MFA on the domain registrar account; limited people have access.
+- **CAA records** so only chosen certificate authorities can issue certificates.
+- HSTS and HTTPS prevent a spoofed site from presenting a valid certificate for our domain.
+- ARP spoofing is a local-network attack. On managed cloud hosting the provider isolates tenant networks; if we ever run our own servers, use switch port security, dynamic ARP inspection, private VLANs, and encrypted traffic between hosts.
+- Staff use VPN or trusted networks for admin work and never on untrusted public Wi-Fi without VPN.
+
+## 6. Application Logic and Data Exposure
+
+### 6.1 Cross-Site Request Forgery (CSRF)
+
+**Defences**
+- Session cookie `SameSite=Lax` (or `Strict`).
+- CSRF token required on all `POST`, `PUT`, `PATCH`, `DELETE` requests, sent in the `X-CSRF-Token` header (synchronizer token tied to the session).
+- Check the `Origin` / `Referer` header against our allowed origins.
+- State-changing actions are never `GET`.
+- Strict CORS: only our front-end origin, with credentials allowed; no `*`.
+
+```ts
+app.use(cors({ origin: [process.env.APP_URL!], credentials: true }));
+```
+
+### 6.2 Directory / Path Traversal
+
+**Defences**
+- File names and storage keys are **generated by the server** (random UUID), never taken from the user's file name.
+- The original file name is stored only as display text (escaped).
+- If a path ever must be built from input, resolve it and confirm it stays inside the allowed base folder; reject `..`, absolute paths, and encoded variants.
+- Files live in object storage with a private bucket, not on the server's disk.
+
+```ts
+const key = `videos/${collegeId}/${crypto.randomUUID()}.mp4`;   // not user-supplied
+```
+
+### 6.3 Server-Side Request Forgery (SSRF)
+
+**Defences**
+- The server does **not** fetch URLs supplied by users. Company websites and project links are stored as text and shown as links only.
+- PDFs are generated with a library, not a headless browser that could load URLs.
+- If a feature ever needs server-side fetching: allow-list of domains, `https` only, resolve DNS and **block private and link-local ranges** (127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 including cloud metadata), no redirects, short timeout, size limit.
+- Cloud metadata access hardened (for example IMDSv2 on AWS) and the app role has minimal permissions.
+
+### 6.4 XML External Entity (XXE) Injection
+
+**Defences**
+- The platform does **not accept or parse XML** from users. Uploads are limited to PDF, MP4/WebM video, and common images.
+- Office files (`.docx`, `.xlsx`) are not accepted in the MVP, since they contain XML.
+- If XML parsing is added later: use a parser with **DTDs and external entities disabled**, and update the parser regularly.
+
+### 6.5 Broken Access Control and IDOR (extra, high priority)
+
+**Risk:** a user changes an ID in the URL and sees another student's or college's data.
+
+**Defences**
+- **Every query is scoped**: for example, `WHERE id = :id AND college_id = :sessionCollegeId`. The service layer never loads a record by ID alone.
+- UUIDs instead of sequential IDs (this slows guessing but is **not** a substitute for checks).
+- Deny by default: a route without a declared role list returns 403.
+- Resume visibility is enforced **inside the search query**, not after fetching.
+- Background-check data returns only fields in `fields_approved`.
+- **Automated tests** for every endpoint: wrong role and other-college user must receive 403 or 404.
+- Admin and sensitive actions are logged in `audit_logs`.
+
+```ts
+// Example: faculty can only read students of their own college
+const student = await prisma.student.findFirst({
+  where: { userId: studentId, collegeId: req.user.collegeId },
+});
+if (!student) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
+```
+
+## 7. Malware and Ransomware
+
+**Defences**
+- **Uploads:** allow-list of types (`video/mp4`, `video/webm`, `application/pdf`, `image/png`, `image/jpeg`); check the real file signature (magic bytes), not just the extension or `Content-Type`; maximum size per type.
+- **Scan** every upload with antivirus (for example ClamAV in the worker) before it becomes available. Status `PENDING` files are not served. Infected files are deleted and logged.
+- Files stored in a **private bucket**, names randomised, served with `Content-Disposition` and `X-Content-Type-Options: nosniff`, via short-lived signed URLs.
+- No upload is ever executed or served from the app's own origin as HTML.
+- **Ransomware resilience:** least-privilege cloud keys; **versioned** and **immutable / offline** backups (3-2-1 rule: 3 copies, 2 media types, 1 off-site); backup credentials separate from production; regular restore drills.
+- Staff laptops: disk encryption, updates, endpoint protection, and phishing awareness.
+- Email links and attachments from the platform never include executable files.
+
+## 8. Third-Party Components and Supply Chain
+
+**Defences**
+- Commit the **lockfile**; install with `npm ci`; pin versions.
+- CI runs `npm audit` (fail on high or critical), plus **Dependabot** or **Renovate** for update pull requests.
+- Use a software composition analysis scan (for example Snyk, OSV-Scanner, or GitHub dependency review).
+- Add a dependency only if it is needed, maintained, and widely used. Review install scripts.
+- Prefer versions that have been public for a few weeks over brand-new releases.
+- Keep frameworks, Node.js, the OS image, and database patched; schedule monthly updates and urgent fixes for critical issues.
+- Third-party scripts in the browser are minimised and covered by CSP; use Subresource Integrity (SRI) when loading from a CDN.
+- Secret scanning on every commit and pull request.
+
+## 9. Security Headers
+
+| Header | Value |
+|--------|-------|
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains; preload` |
+| `Content-Security-Policy` | See section 3.2 |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | Disable camera, microphone, geolocation unless needed |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+| `Cache-Control` | `no-store` on pages and API responses with personal data |
+
+`helmet` sets most of these. Remove the `X-Powered-By` header.
+
+## 10. Data Protection and Privacy
+
+- **In transit:** HTTPS / TLS everywhere.
+- **At rest:** database and storage encryption turned on; MFA secrets and any sensitive tokens encrypted with a key kept in the secrets manager.
+- **Minimum data:** do not collect government ID numbers or other data we do not need.
+- **Consent:** resumes are private by default; background checks need explicit student consent for named fields.
+- **Contact details** of students are hidden from companies until the student applies or agrees.
+- **Retention:** expired tokens, old sessions, and old verification requests are deleted on a schedule.
+- **Student rights:** data export and account deletion.
+- **Logs:** no passwords, tokens, full resumes, or full IDs in logs.
+- Review applicable data-protection law (for India, the Digital Personal Data Protection Act, 2023) with a legal adviser before launch.
+
+## 11. Secrets and Configuration
+
+- Secrets live in the hosting secret manager, not in the repository or the container image.
+- Separate keys for development, staging, and production; rotate on a schedule and after any suspected leak.
+- Cloud keys follow least privilege (for example, the API can only write to the video bucket, not delete other buckets).
+- Production access requires MFA and is limited to named people; access is reviewed every quarter.
+- Debug mode and verbose errors are **off** in production.
+
+## 12. Logging, Monitoring, and Alerts
+
+**Always log (with user ID, role, IP, time, request ID):**
+login success and failure, logout, MFA events, password reset, approvals and rejections, role changes, resume views and downloads, video upload, verification steps, and admin actions.
+
+**Alert on:**
+- Many failed logins or one IP hitting many accounts
+- A company downloading unusually many resumes
+- A spike of 4xx or 5xx errors
+- New admin account or role change
+- Antivirus detection on an upload
+- Traffic spikes
+
+Logs are shipped off the server, kept for at least 90 days, and cannot be edited by the application.
+
+## 13. Security Testing
+
+| Test | Tool | When |
+|------|------|------|
+| Static code analysis | Semgrep, ESLint security plugins | Every pull request |
+| Dependency audit | `npm audit`, Dependabot, OSV-Scanner | Every pull request, weekly |
+| Secret scan | Gitleaks or GitHub secret scanning | Every commit |
+| Dynamic scan | OWASP ZAP | Every phase on staging, and before launch |
+| Access-control tests | Supertest / Playwright | Every pull request |
+| Load / DoS rehearsal | k6 | Before launch |
+| Manual review | Auth, sessions, uploads, verification flow | Before launch |
+| Restore drill | Backup restore to a test environment | Before launch, then quarterly |
+
+Test against the **OWASP Top 10** and the **OWASP ASVS** checklist. Only test systems you own or have written permission to test.
+
+## 14. Incident Response (Short Plan)
+
+1. **Detect and confirm** (alert, user report, or scan).
+2. **Contain:** disable affected accounts, revoke sessions and keys, block IPs at the edge, switch the site to maintenance mode if needed.
+3. **Investigate** using audit logs and request IDs.
+4. **Fix** the root cause; deploy and verify.
+5. **Notify** affected users, colleges, companies, and authorities as required by law (for personal-data breaches, within the legally required time).
+6. **Review** what happened and update this document and the tests.
+
+Keep a contact list: tech lead, hosting support, domain registrar, legal adviser.
+
+## 15. Pre-Launch Security Checklist
+
+**Application**
+- [ ] All inputs validated with Zod; no string-built SQL
+- [ ] No `dangerouslySetInnerHTML` with user data; CSP active with nonces
+- [ ] No shell commands, `eval`, or dynamic imports using user input
+- [ ] CSRF tokens on every state-changing request; strict CORS
+- [ ] Every route has authentication, role, and ownership checks
+- [ ] Access-control tests pass for every endpoint
+- [ ] Resume visibility and background-check consent enforced in queries
+- [ ] Uploads: type, size, signature check, antivirus, private bucket, signed URLs
+- [ ] Generic error messages; no stack traces in production
+
+**Accounts**
+- [ ] Argon2id; breached-password check; email verification
+- [ ] MFA for college, company, and admin
+- [ ] Rate limits, lockout, and CAPTCHA on login and reset
+- [ ] Session cookies `HttpOnly`, `Secure`, `SameSite`, rotated on login, short timeouts
+
+**Infrastructure**
+- [ ] HTTPS only; HSTS; TLS 1.2+
+- [ ] Cloudflare WAF and DDoS protection on; origin locked to the CDN
+- [ ] DNSSEC, registrar lock, CAA records
+- [ ] Containers run as non-root; firewall allows only required ports
+- [ ] Database not public; least-privilege DB user; audit log is append-only
+- [ ] Secrets in secret manager; production debug off
+
+**Process**
+- [ ] `npm audit` clean (no high or critical); Dependabot enabled
+- [ ] Semgrep and OWASP ZAP findings fixed
+- [ ] Load test passed
+- [ ] Backups run; restore drill passed
+- [ ] Monitoring and alerts configured
+- [ ] Privacy policy and terms published
+- [ ] Incident response contacts ready
+
+## 16. Ownership
+
+| Task | Owner |
+|------|-------|
+| Keep this document current | Tech lead |
+| Monthly dependency updates | Developers |
+| Quarterly access review | Tech lead |
+| Quarterly restore drill | Tech lead |
+| Reviewing security-related pull requests | Two named reviewers |

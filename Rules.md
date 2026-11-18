@@ -1,0 +1,138 @@
+# Project Rules: CampusConnect
+
+| | |
+|---|---|
+| Version | 0.1 (Draft) |
+| Applies to | Every developer, and any AI coding assistant working on this repository |
+| Related docs | PRD.md, Techspec.md, Schema.md, security.md, Tracker.md |
+
+These rules keep the code consistent, safe, and easy to maintain. If a rule must be broken, write the reason in the pull request.
+
+---
+
+## 1. Golden Rules
+
+1. **Security first.** If a feature and `security.md` conflict, security wins.
+2. **Never trust input.** Everything from the browser, files, URLs, and third parties is validated on the server.
+3. **Check access on every request.** Login check, role check, and ownership check (same college, own record).
+4. **Least privilege.** Users, database accounts, API keys, and storage buckets get only what they need.
+5. **No secrets in code.** Not in the repo, not in logs, not in error messages.
+6. **Keep it simple.** Prefer clear code over clever code.
+7. **Docs and code agree.** If behaviour changes, update the matching doc in the same pull request.
+
+## 2. Working With the Docs
+
+| Need | Read first |
+|------|-----------|
+| What to build | `PRD.md` |
+| How it is built | `Techspec.md` |
+| Screens and flows | `AppFlow.md` |
+| Tables and columns | `Schema.md` |
+| Order of work | `Implementationplan.md` |
+| Current status | `Tracker.md` |
+| Safety requirements | `security.md` |
+
+- Before starting a task, find it in `Tracker.md` and mark it in progress.
+- After finishing, mark it done and note anything that changed.
+- Do not invent endpoints, tables, or roles that are not in the docs. If something is missing, add it to the docs first (or ask), then build it.
+
+## 3. Code Style
+
+- Language: **TypeScript** with `strict` mode on. No `any` unless explained in a comment.
+- Format with **Prettier**; lint with **ESLint** (including security rules). CI fails on warnings.
+- Naming:
+  - Files and folders: `kebab-case` (`resume-service.ts`).
+  - Variables and functions: `camelCase`.
+  - Types and classes: `PascalCase`.
+  - Constants: `UPPER_SNAKE_CASE`.
+  - Database tables and columns: `snake_case`, tables plural.
+- One responsibility per function; keep functions short.
+- Comments explain **why**, not what.
+- No dead code, no commented-out blocks, no leftover `console.log`.
+
+## 4. Backend Rules
+
+- Layers: `routes` → `controller` → `service` → database. Controllers never contain business logic; services never read `req` or `res`.
+- Every route has, in order: rate limit, authentication, role check, input validation (Zod), then the handler.
+- Use **Prisma** or parameterised queries only. Never build SQL by joining strings.
+- Return the standard error shape from `Techspec.md`. Never return stack traces, SQL errors, or internal paths.
+- All list endpoints are paginated with a maximum page size.
+- Use database transactions for anything that changes more than one row (library issue and return, approvals, verification steps).
+- Never use `eval`, `new Function`, or shell commands with user input. If a process must run, use `execFile` with a fixed program and an argument array.
+- Do not make server-side requests to URLs supplied by users.
+- Use UTC for stored times.
+
+## 5. Frontend Rules
+
+- Do not use `dangerouslySetInnerHTML`. If rich text is unavoidable, sanitise it with DOMPurify first and get review.
+- Do not store tokens, personal data, or secrets in `localStorage`.
+- Do not trust hidden fields or client-side checks; the server decides.
+- Forms show clear errors and never reveal whether an email exists.
+- Accessible by default: labels, keyboard use, colour contrast, alt text.
+- Mobile first; test small screens.
+- Keep third-party scripts to a minimum; each one must be approved and covered by the Content Security Policy.
+
+## 6. Database Rules
+
+- Change the database only through migrations; never edit production by hand.
+- Migrations must be backward compatible with the previous app version.
+- Add indexes for filters and joins used by list and search pages.
+- The application database user cannot drop tables, and cannot update or delete `audit_logs`.
+- Store only the data we need. Do not log or store raw passwords, raw tokens, or full ID documents.
+
+## 7. Git Workflow
+
+- Branches: `main` (always deployable), `feat/<short-name>`, `fix/<short-name>`.
+- Never commit directly to `main`.
+- Commit messages: `type: short summary` (`feat: add resume visibility toggle`). Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `security`.
+- Pull requests are small, have a description, link the `Tracker.md` task, and need one review.
+- A pull request cannot merge unless CI passes: lint, type-check, tests, dependency audit, secret scan.
+- Never commit `.env` files, keys, dumps, or real student data.
+
+## 8. Testing Rules
+
+- Every new endpoint needs tests for: success, validation failure, not logged in, wrong role, and another college's data.
+- Bug fixes include a test that fails before the fix.
+- Business-critical logic (scoring, stock counts, resume visibility, verification consent) needs unit tests.
+- Use fake data in tests. Never copy production data into other environments.
+
+## 9. Security Rules (Non-Negotiable)
+
+- Follow `security.md`. The most important points:
+  - Passwords use Argon2id. Sessions are `HttpOnly`, `Secure`, and rotate on login.
+  - All state-changing requests are protected against CSRF.
+  - File uploads are limited by type and size, stored in a private bucket with generated names, and scanned.
+  - Resumes are shown to companies only when the student made them visible.
+  - Background-check data is shared only after the student's consent and only for approved fields.
+  - Every sensitive action (login, approval, resume view, download, verification step) is written to the audit log.
+- Add or update a dependency only after checking that it is maintained and needed. Pin versions; keep the lockfile committed.
+- Report a suspected vulnerability privately, not in a public issue.
+
+## 10. Privacy Rules
+
+- Collect the minimum personal data.
+- Students control resume visibility and approve background checks.
+- Offer data export and account deletion.
+- Do not use student data for anything except what the student agreed to.
+- Test and demo environments contain fake data only.
+
+## 11. Rules for AI Coding Assistants
+
+- Read the relevant docs before writing code; follow them exactly.
+- Do not add features, libraries, or tables that are not in the docs without asking.
+- Do not weaken a security control to make a test pass or to save time.
+- Never place real keys, passwords, or tokens in code, examples, or commit messages; use placeholders.
+- When unsure about a requirement, ask instead of guessing.
+- After finishing a task, update `Tracker.md` and list the files you changed.
+- Generated code is reviewed like any other code: it must pass lint, tests, and the security checklist.
+
+## 12. Review Checklist (for every pull request)
+
+- [ ] Input validated on the server
+- [ ] Login, role, and ownership checks present
+- [ ] No string-built SQL, no raw HTML injection, no shell commands with user input
+- [ ] Errors do not leak internals
+- [ ] Sensitive actions are audit logged
+- [ ] Tests added, including access-control tests
+- [ ] Docs and `Tracker.md` updated
+- [ ] No secrets or real personal data in the change
