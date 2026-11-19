@@ -57,7 +57,7 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 - Use **Prisma** or parameterised queries only. Never build SQL by joining strings.
 - Return the standard error shape from `UniBridge_Techspec.md`. Never return stack traces, SQL errors, or internal paths.
 - All list endpoints are paginated with a maximum page size.
-- Use database transactions for anything that changes more than one row (library issue and return, approvals, verification steps).
+- Use database transactions for anything that changes more than one row (library issue and return, approvals, applications and status changes).
 - Never use `eval`, `new Function`, or shell commands with user input. If a process must run, use `execFile` with a fixed program and an argument array.
 - Do not make server-side requests to URLs supplied by users.
 - Use UTC for stored times.
@@ -84,7 +84,7 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 
 - Branches: `main` (always deployable), `feat/<short-name>`, `fix/<short-name>`.
 - Never commit directly to `main`.
-- Commit messages: `type: short summary` (`feat: add resume visibility toggle`). Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `security`.
+- Commit messages: `type: short summary` (`feat: add job match breakdown`). Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `security`.
 - Pull requests are small, have a description, link the `UniBridge_Tracker.md` task, and need one review.
 - A pull request cannot merge unless CI passes: lint, type-check, tests, dependency audit, secret scan.
 - Never commit `.env` files, keys, dumps, or real student data.
@@ -93,7 +93,7 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 
 - Every new endpoint needs tests for: success, validation failure, not logged in, wrong role, and another college's data.
 - Bug fixes include a test that fails before the fix.
-- Business-critical logic (scoring, stock counts, resume visibility, verification consent) needs unit tests.
+- Business-critical logic (match scoring, eligibility, stock counts, application status rules) needs unit tests.
 - Use fake data in tests. Never copy production data into other environments.
 
 ## 9. Security Rules (Non-Negotiable)
@@ -102,16 +102,16 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
   - Passwords use Argon2id. Sessions are `HttpOnly`, `Secure`, and rotate on login.
   - All state-changing requests are protected against CSRF.
   - File uploads are limited by type and size, stored in a private bucket with generated names, and scanned.
-  - Resumes are shown to companies only when the student made them visible.
-  - Background-check data is shared only after the student's consent and only for approved fields.
-  - Every sensitive action (login, approval, resume view, download, verification step) is written to the audit log.
+  - A resume leaves the student's own college only through an application the student chooses to send.
+  - The match engine reads only learning and profile data; personal traits (gender, religion, caste, disability, etc.) are never used.
+  - Every sensitive action (login, approval, resume download, application and status change) is written to the audit log.
 - Add or update a dependency only after checking that it is maintained and needed. Pin versions; keep the lockfile committed.
 - Report a suspected vulnerability privately, not in a public issue.
 
 ## 10. Privacy Rules
 
 - Collect the minimum personal data.
-- Students control resume visibility and approve background checks.
+- Students can see what data is used for job matching and who can see their resume.
 - Offer data export and account deletion.
 - Do not use student data for anything except what the student agreed to.
 - Test and demo environments contain fake data only.

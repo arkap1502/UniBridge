@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.1 (Draft) |
+| Version | 0.2 (Draft) |
 | Purpose | How this website is protected against common web attacks |
 | Related docs | UniBridge_Techspec.md, UniBridge_Schema.md, UniBridge_Rules.md, UniBridge_Tracker.md |
 
@@ -20,7 +20,7 @@ Our approach:
 4. **Recover**: backups and an incident plan.
 5. **Verify**: test regularly (scans, reviews, drills).
 
-Because this platform holds student records, resumes, and background-check data, we also treat **broken access control** (one user reading another's data) as a top risk, even though it is not on your list. It is the most common serious web flaw.
+Because this platform holds student records, resumes, scores, and job applications, we also treat **broken access control** (one user reading another's data) as a top risk, even though it is not on your list. It is the most common serious web flaw.
 
 ## 1. Core Principles
 
@@ -31,7 +31,7 @@ Because this platform holds student records, resumes, and background-check data,
 | Least privilege | Database user, storage keys, and staff roles get the minimum access |
 | Secure by default | Safe settings are the starting point, not an option |
 | Fail safely | Errors show generic messages; internals go only to logs |
-| Log everything sensitive | Login, approvals, resume views, downloads, verification steps |
+| Log everything sensitive | Login, approvals, resume downloads, applications and status changes |
 
 ## 2. Quick Map: Attack to Defence
 
@@ -55,6 +55,7 @@ Because this platform holds student records, resumes, and background-check data,
 | Malware / ransomware | Upload type checks and virus scan, private storage, no execution, offline backups |
 | Vulnerable components | Lockfile, `npm audit`, Dependabot, SCA scans, minimal dependencies |
 | Broken access control (IDOR) | Ownership checks in every query, UUIDs, automated access tests |
+| Unfair or manipulated job matching | Input allow-list (no personal traits), explainable scores, server-side eligibility checks, tests |
 
 ## 3. Injection Attacks
 
@@ -152,12 +153,12 @@ app.use(helmet({
 **Defences**
 - Passwords hashed with **Argon2id**. Minimum length 10; check against common and breached passwords (Have I Been Pwned range API, which sends only a hash prefix).
 - **Email verification** before first login.
-- **MFA (TOTP)** required for college, company, and platform admin accounts; offered to students.
+- **MFA (TOTP)** required for college and platform-team accounts; offered to students.
 - Password reset tokens: 32 random bytes, stored **hashed**, single use, expire in 30 minutes. After a reset, all sessions for that user are ended.
-- **Login uses an organisation ID plus a personal ID plus a password** (College ID or Company ID, then Student ID, Staff ID, or Recruiter ID). These IDs are **identifiers, not secrets**: knowing a Student ID must never be enough to get in, and nothing is granted on the strength of an ID alone. The server resolves the organisation first, then looks up the user **inside that organisation**, so the same Student ID in two colleges never collides.
+- **Login uses a college ID plus a personal ID plus a password** (College ID, then Student ID or Staff ID). These IDs are **identifiers, not secrets**: knowing a Student ID must never be enough to get in, and nothing is granted on the strength of an ID alone. The server resolves the college first, then looks up the user **inside that college**, so the same Student ID in two colleges never collides.
 - Wrong College ID, wrong member ID, wrong password, locked account, and unapproved account all return the **same generic message** and take about the same time, so attackers cannot discover which IDs exist. The optional organisation-name lookup on the login page is rate limited and returns the same shape for unknown codes.
 - Login and reset errors are **generic** ("Email or password is incorrect"); the reset page says "If the email exists, we sent a link."
-- Colleges and companies must be **approved** by the platform admin; students are approved by their college.
+- Colleges must be **approved** by the platform team before they can use the platform; students are approved by their college.
 - Admin actions need a recent login (re-authentication) for sensitive changes.
 
 ```ts
@@ -193,7 +194,7 @@ app.post('/api/v1/auth/login', loginLimiter, loginHandler);
 - Session ID is a long random value stored in Redis; the browser holds only the cookie.
 - Cookie flags: `HttpOnly`, `Secure`, `SameSite=Lax` (or `Strict`), `__Host-` prefix, no `Domain` attribute.
 - **New session ID on login** and when privileges change (prevents session fixation).
-- Idle timeout 30 minutes; absolute timeout 12 hours (shorter for admin). Sessions are ended on password change and on "log out of all devices".
+- Idle timeout 30 minutes; absolute timeout 12 hours (shorter for back-office accounts). Sessions are ended on password change and on "log out of all devices".
 - HTTPS and HSTS everywhere, so tokens cannot be sniffed.
 - XSS defences (section 3.2) stop script-based theft.
 - Show users their active sessions and let them end any of them.
@@ -215,7 +216,7 @@ app.use(session({
 
 **Defences**
 - `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` on every response.
-- Sensitive actions (delete, approve, consent to background check) need an explicit confirm step.
+- Sensitive actions (delete, approve, withdraw an application, change an application status) need an explicit confirm step.
 
 ## 5. Traffic and Availability Attacks
 
@@ -225,11 +226,11 @@ No single code change stops a large DDoS; it needs **edge protection plus app li
 
 **Defences**
 - **Cloudflare** (or similar) in front: CDN caching, WAF, bot management, and DDoS protection. The origin server accepts traffic only from the CDN (firewall rule or authenticated origin pulls); the origin IP is not public.
-- Per-route **rate limits** (login, search, upload-URL, daily test, resume download).
+- Per-route **rate limits** (login, job search, apply, upload-URL, daily test, resume download).
 - Limits on request body size (for example 100 KB for JSON), upload size, page size (max 100), and search query length.
 - **Timeouts** on requests, database queries, and outbound calls.
 - Heavy work (email, reports, scans) runs in a **queue**, not in the request.
-- Expensive endpoints (resume search, analytics) are cached or use pagination and indexed queries.
+- Expensive endpoints (job search, analytics; "Jobs for you" is pre-computed) are cached or use pagination and indexed queries.
 - Autoscaling and health checks on hosting; alert on traffic and error spikes.
 - Videos are served from storage / CDN, not through the API server.
 
@@ -259,7 +260,7 @@ app.use(helmet.hsts({ maxAge: 31536000, includeSubDomains: true, preload: true }
 - **CAA records** so only chosen certificate authorities can issue certificates.
 - HSTS and HTTPS prevent a spoofed site from presenting a valid certificate for our domain.
 - ARP spoofing is a local-network attack. On managed cloud hosting the provider isolates tenant networks; if we ever run our own servers, use switch port security, dynamic ARP inspection, private VLANs, and encrypted traffic between hosts.
-- Staff use VPN or trusted networks for admin work and never on untrusted public Wi-Fi without VPN.
+- Staff use VPN or trusted networks for back-office or admin work and never on untrusted public Wi-Fi without VPN.
 
 ## 6. Application Logic and Data Exposure
 
@@ -291,7 +292,7 @@ const key = `videos/${collegeId}/${crypto.randomUUID()}.mp4`;   // not user-supp
 ### 6.3 Server-Side Request Forgery (SSRF)
 
 **Defences**
-- The server does **not** fetch URLs supplied by users. Company websites and project links are stored as text and shown as links only.
+- The server does **not** fetch URLs supplied by users. Employer links and project links are stored as text and shown as links only.
 - PDFs are generated with a library, not a headless browser that could load URLs.
 - If a feature ever needs server-side fetching: allow-list of domains, `https` only, resolve DNS and **block private and link-local ranges** (127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 including cloud metadata), no redirects, short timeout, size limit.
 - Cloud metadata access hardened (for example IMDSv2 on AWS) and the app role has minimal permissions.
@@ -311,8 +312,8 @@ const key = `videos/${collegeId}/${crypto.randomUUID()}.mp4`;   // not user-supp
 - **Every query is scoped**: for example, `WHERE id = :id AND college_id = :sessionCollegeId`. The service layer never loads a record by ID alone.
 - UUIDs instead of sequential IDs (this slows guessing but is **not** a substitute for checks).
 - Deny by default: a route without a declared role list returns 403.
-- Resume visibility is enforced **inside the search query**, not after fetching.
-- Background-check data returns only fields in `fields_approved`.
+- A student's resume and scores are readable only by the student and staff of the same college; the check is inside the query, not after fetching.
+- Job recommendations, saved jobs, and applications are returned only to the student they belong to, and applications also to placement staff of the same college.
 - **Automated tests** for every endpoint: wrong role and other-college user must receive 403 or 404.
 - Admin and sensitive actions are logged in `audit_logs`.
 
@@ -342,6 +343,20 @@ if (!student) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
 - Stock changes and issue/return run in a **database transaction with a row lock** so two librarians cannot push the count below zero.
 - Every change is written to `book_stock_log` (who, when, how many, why), which cannot be edited from the app.
 - Student ID typed when issuing a book is searched **inside the librarian's college only**.
+
+### 6.8 Job Matching and Applying
+
+**Risk:** a student applies to jobs they should not see, one college reads another's applications, scores are manipulated, or the matching engine uses data it should not.
+
+**Defences**
+- **Eligibility is checked on the server** for every apply (same college, job open, deadline not passed, graduation year); the browser's match percentage is never trusted.
+- One application per student and job (database unique key); apply and withdraw run in a transaction.
+- Only `PLACEMENT` and `COLLEGE_ADMIN` staff of the **posting college** can create or edit jobs, see applicants, or change a status.
+- The match engine reads an **allow-list of fields** (domain, skills, test scores, progress, graduation year, location and work-mode preferences). A unit test fails if any other field, such as gender, religion, caste, or disability, is read.
+- Scores are computed by the worker from server-side data; students cannot send or edit scores.
+- The resume PDF copy is stored in the private bucket and opened only through short-lived signed URLs for the student and same-college placement staff.
+- Job titles and descriptions are shown as plain text; `info_url` must be `https:` and is shown as a link only, never fetched by the server.
+- Search and apply endpoints are rate limited; status changes and applications are written to `audit_logs`.
 
 ## 7. Malware and Ransomware
 
@@ -386,9 +401,9 @@ if (!student) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
 - **In transit:** HTTPS / TLS everywhere.
 - **At rest:** database and storage encryption turned on; MFA secrets and any sensitive tokens encrypted with a key kept in the secrets manager.
 - **Minimum data:** do not collect government ID numbers or other data we do not need.
-- **Consent:** resumes are private by default; background checks need explicit student consent for named fields.
-- **Contact details** of students are hidden from companies until the student applies or agrees.
-- **Retention:** expired tokens, old sessions, and old verification requests are deleted on a schedule.
+- **Sharing:** a resume leaves the student's own college only through an application the student chooses to send; a PDF copy is saved with that application.
+- **Matching data:** the match engine uses only learning and profile data (domain, skills, scores, progress, graduation year, location and work-mode preferences). Gender, religion, caste, disability, and other personal traits are never used. Students can see what is used on their Privacy page.
+- **Retention:** expired tokens, old sessions, and expired upload records are deleted on a schedule.
 - **Student rights:** data export and account deletion.
 - **Logs:** no passwords, tokens, full resumes, or full IDs in logs.
 - Review applicable data-protection law (for India, the Digital Personal Data Protection Act, 2023) with a legal adviser before launch.
@@ -404,11 +419,11 @@ if (!student) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
 ## 12. Logging, Monitoring, and Alerts
 
 **Always log (with user ID, role, IP, time, request ID):**
-login success and failure, logout, MFA events, password reset, approvals and rejections, role changes, resume views and downloads, video upload, verification steps, and admin actions.
+login success and failure, logout, MFA events, password reset, approvals and rejections, role changes, resume downloads, video upload, applications and status changes, and admin actions.
 
 **Alert on:**
 - Many failed logins or one IP hitting many accounts
-- A company downloading unusually many resumes
+- A staff account downloading unusually many resumes or applicant lists
 - A spike of 4xx or 5xx errors
 - New admin account or role change
 - Antivirus detection on an upload
@@ -426,7 +441,7 @@ Logs are shipped off the server, kept for at least 90 days, and cannot be edited
 | Dynamic scan | OWASP ZAP | Every phase on staging, and before launch |
 | Access-control tests | Supertest / Playwright | Every pull request |
 | Load / DoS rehearsal | k6 | Before launch |
-| Manual review | Auth, sessions, uploads, verification flow | Before launch |
+| Manual review | Auth, sessions, uploads, apply and status-change flow | Before launch |
 | Restore drill | Backup restore to a test environment | Before launch, then quarterly |
 
 Test against the **OWASP Top 10** and the **OWASP ASVS** checklist. Only test systems you own or have written permission to test.
@@ -437,7 +452,7 @@ Test against the **OWASP Top 10** and the **OWASP ASVS** checklist. Only test sy
 2. **Contain:** disable affected accounts, revoke sessions and keys, block IPs at the edge, switch the site to maintenance mode if needed.
 3. **Investigate** using audit logs and request IDs.
 4. **Fix** the root cause; deploy and verify.
-5. **Notify** affected users, colleges, companies, and authorities as required by law (for personal-data breaches, within the legally required time).
+5. **Notify** affected students, colleges, and authorities as required by law (for personal-data breaches, within the legally required time).
 6. **Review** what happened and update this document and the tests.
 
 Keep a contact list: tech lead, hosting support, domain registrar, legal adviser.
@@ -453,13 +468,14 @@ Keep a contact list: tech lead, hosting support, domain registrar, legal adviser
 - [ ] Login: organisation ID + member ID + password; identical generic errors; per-organisation rate limit
 - [ ] Library and Student ID imports: CSV only, size and row limits, preview step, formula-injection protection
 - [ ] Access-control tests pass for every endpoint
-- [ ] Resume visibility and background-check consent enforced in queries
+- [ ] Resume and application access limited to the student and same-college staff; sharing only on apply
+- [ ] Match engine inputs are an allow-list; personal traits are never read (covered by a test)
 - [ ] Uploads: type, size, signature check, antivirus, private bucket, signed URLs
 - [ ] Generic error messages; no stack traces in production
 
 **Accounts**
 - [ ] Argon2id; breached-password check; email verification
-- [ ] MFA for college, company, and admin
+- [ ] MFA for college and platform-team accounts
 - [ ] Rate limits, lockout, and CAPTCHA on login and reset
 - [ ] Session cookies `HttpOnly`, `Secure`, `SameSite`, rotated on login, short timeouts
 

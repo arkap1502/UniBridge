@@ -21,9 +21,8 @@
 | 1 | Accounts and security core | Not started | Weeks 2-3 | |
 | 2 | Student features | Not started | Weeks 4-6 | |
 | 3 | College features | Not started | Weeks 7-9 | |
-| 4 | Hiring | Not started | Weeks 10-12 | |
-| 5 | Background verification and notifications | Not started | Weeks 13-14 | |
-| 6 | Hardening, testing, launch | Not started | Weeks 15-16 | |
+| 4 | Jobs, matching, and applying | Not started | Weeks 10-12 | |
+| 5 | Notifications, hardening, launch | Not started | Weeks 13-14 | |
 
 ## 2. Task Checklist
 
@@ -32,7 +31,7 @@
 - [ ] TypeScript, ESLint, Prettier, commit hooks
 - [ ] PostgreSQL, Redis, Prisma, first migration
 - [ ] Express app: health check, logging, error handler
-- [ ] Next.js app: base layout
+- [ ] Next.js app: base layout and design tokens
 - [ ] GitHub Actions: lint, type-check, test, audit
 - [ ] `.env.example`, secret scanning, Dependabot
 - [ ] Helmet, CORS allow-list, body size limit, request ID
@@ -41,34 +40,34 @@
 - [ ] Core tables and migrations
 - [ ] Student registration
 - [ ] College registration
-- [ ] Company registration
 - [ ] Email verification
-- [ ] College ID and Company ID issued on approval
+- [ ] College ID issued on approval
 - [ ] Registration forms with full details per role
-- [ ] Login page: organisation ID + member ID + password
-- [ ] Generic login errors and per-organisation rate limit
+- [ ] Login page: College ID + member ID + password
+- [ ] Generic login errors and per-college rate limit
 - [ ] Login, logout, Redis sessions
 - [ ] CSRF protection
 - [ ] Password reset
 - [ ] Password strength and breached-password check
 - [ ] Role middleware and ownership checks
-- [ ] Platform admin approvals
+- [ ] Internal back-office: approve colleges
 - [ ] College approves students
-- [ ] MFA (TOTP) for college, company, admin
+- [ ] Student ID list upload (CSV)
+- [ ] MFA (TOTP) for college accounts
 - [ ] Login rate limits and lockout
 - [ ] Audit log for sensitive actions
 - [ ] Role dashboards (shells)
 - [ ] Access-control tests for all routes so far
 
 ### Phase 2: Student Features
-- [ ] Student profile and domain selection
+- [ ] Student profile, domain selection, job preferences
 - [ ] Resume builder: all sections
 - [ ] Resume templates and preview
 - [ ] Resume PDF export
-- [ ] Resume visibility setting
 - [ ] Question bank and question entry
 - [ ] Daily test: generate, answer, score
 - [ ] Progress dashboard
+- [ ] Privacy page (data used for matching)
 - [ ] Student dashboard summary
 
 ### Phase 3: College Features
@@ -83,35 +82,32 @@
 - [ ] Library: categories
 - [ ] Library: stock adjustments and stock log
 - [ ] Library: CSV import (preview + commit)
-- [ ] Library: reports (out of stock, low stock, overdue, most issued)
-- [ ] Student ID list upload (CSV)
 - [ ] Library: issue and return (transactional)
+- [ ] Library: reports (out of stock, low stock, overdue, most issued)
 - [ ] Library: student search and stock status
 - [ ] Announcements
 - [ ] Staff accounts and permissions
 
-### Phase 4: Hiring
-- [ ] Create, edit, close opportunities
-- [ ] Student browse and filter
-- [ ] Applications and status tracking
-- [ ] Company profile
-- [ ] Resume full-text search and filters
-- [ ] Visibility enforced in query
-- [ ] Resume view and download (logged)
-- [ ] Shortlists and notes
-- [ ] College placement tracking
+### Phase 4: Jobs, Matching, and Applying
+- [ ] Placement cell: create, edit, close jobs and internships
+- [ ] Match engine: domain, skills, performance, progress, eligibility
+- [ ] Recompute triggers (after test, resume change, job change, nightly)
+- [ ] "Jobs for you" page with match % and "Why you match"
+- [ ] "Improve to qualify" hints
+- [ ] Job search and filters
+- [ ] Save a job
+- [ ] Apply flow with resume PDF copy
+- [ ] Withdraw an application
+- [ ] "My applications" page with statuses
+- [ ] Placement cell applicants page
+- [ ] Status updates and mark placed
+- [ ] Placement overview for the college
+- [ ] Test: personal traits are never used in matching
+- [ ] Eligibility and ownership checks on apply, withdraw, status change
 
-### Phase 5: Background Verification and Notifications
-- [ ] Verification request (company)
-- [ ] Student consent screen
-- [ ] College response screen
-- [ ] Expiry job
-- [ ] Audit trail for every status change
+### Phase 5: Notifications, Hardening, Launch
 - [ ] In-app notifications
 - [ ] Email notifications with retries
-- [ ] Notification preferences
-
-### Phase 6: Hardening, Testing, Launch
 - [ ] UniBridge_security.md pre-launch checklist complete
 - [ ] OWASP ZAP scan and fixes
 - [ ] Semgrep scan and fixes
@@ -149,26 +145,31 @@ Track each protection from `UniBridge_security.md`.
 | XXE | [ ] | |
 | Upload and malware protection | [ ] | |
 | Dependency scanning | [ ] | |
-| Login identifiers (org ID + member ID) | [ ] | |
+| Login identifiers (college ID + member ID) | [ ] | |
 | CSV import protections | [ ] | |
 | Access control (IDOR) tests | [ ] | |
+| Matching fairness (no personal traits) | [ ] | |
 | Backups and recovery | [ ] | |
 
 ## 4. Decisions Log
 
 | Date | Decision | Reason |
 |------|----------|--------|
+| | Project name: UniBridge | Chosen by the project owner |
+| | Scope narrowed to students and colleges; employer accounts and background checks moved to later | Focus on matching students with jobs and applying |
+| | Jobs are posted by college placement cells; external feeds later | No employer logins in the first release |
 | | Server-side sessions in Redis instead of JWT | Easy to revoke; fewer token risks |
 | | PostgreSQL + Prisma | Strong relations; parameterised queries |
+| | Match scores computed in a worker and stored | Fast "Jobs for you" page |
 | | PDF generated with a library, not a headless browser | Avoids SSRF and heavy infrastructure |
 
 ## 5. Open Questions
 
 | # | Question | Owner | Status |
 |---|----------|-------|--------|
-| 1 | Final product name | | Decided: UniBridge |
+| 1 | Final match weights (30 / 25 / 20 / 15 / 10) after testing with real data | | Open |
 | 2 | Who writes the first question banks per domain? | | Open |
-| 3 | Which fields can a background check include? | | Open |
+| 3 | Which external job feeds, if any, are allowed? | | Open |
 | 4 | Which regions and laws apply (data protection, student data)? | | Open |
 | 5 | Hosting provider and budget | | Open |
 

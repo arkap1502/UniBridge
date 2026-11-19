@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.1 (Draft) |
+| Version | 0.2 (Draft) |
 | Status | Planning |
 | Related docs | UniBridge_Techspec.md, UniBridge_AppFlow.md, UniBridge_Schema.md, UniBridge_Implementationplan.md, UniBridge_Tracker.md, UniBridge_Rules.md, UniBridge_security.md |
 
@@ -10,54 +10,57 @@
 
 ## 1. Purpose
 
-UniBridge is a web platform that connects **students**, **colleges**, and **companies** in one place. Students build resumes and improve their domain knowledge every day. Colleges track that improvement, teach online, run their library, and help with placements. Companies from any field search resumes, hire, and verify a student's background with the college.
+UniBridge is a web platform that connects **students** and **colleges**. Students build resumes and improve their domain knowledge every day. Colleges track that improvement, teach online, run their library, and manage placements.
+
+The platform **recommends and searches jobs and internships for each student** based on their progress, performance, and domain, and lets students **apply directly from the platform**.
 
 ## 2. Vision and Goals
 
-**Vision:** every student, in any domain, can prepare, get noticed, and get hired through one trusted platform.
+**Vision:** every student, in any domain, can prepare, discover the jobs that fit them, and apply through one trusted platform.
 
 | # | Goal | How we know it works |
 |---|------|----------------------|
 | G1 | Help students prepare continuously | Students complete daily practice and their scores improve over time |
 | G2 | Give colleges visibility into student progress | Colleges use the progress dashboard weekly |
-| G3 | Make hiring easier for companies | Companies find candidates and post openings without leaving the platform |
-| G4 | Build trust in student data | Background checks are answered by the college inside the platform |
+| G3 | Match students with jobs that fit them | Students open and apply to recommended jobs; applications to matched jobs convert better than unmatched ones |
+| G4 | Make applying simple and trackable | Students apply in under a minute and can see every status change |
 | G5 | Keep everyone's data safe | No critical security issues at launch (see UniBridge_security.md) |
 
 ## 3. Users and Roles
 
 | Role | Description | Needs |
 |------|-------------|-------|
-| Student | Any student in any domain (IT, medical, teaching, commerce, engineering, arts, etc.) | Resume, daily practice, learning videos, library, jobs |
+| Student | Any student in any domain (IT, medical, teaching, commerce, engineering, arts, etc.) | Resume, daily practice, learning videos, library, matched jobs, applying |
 | College Admin | Manages the college account and its users | Approve students, manage staff, see overall reports |
 | Faculty | Teaching staff | Upload videos and notes, view their students' progress |
-| Placement Officer | College placement cell | Post and forward opportunities, answer verification requests |
+| Placement Officer | College placement cell | Post jobs and internships, manage applications, mark placements |
 | Librarian | Manages library | Add books, update stock |
-| Company Recruiter | Hiring person from any company | Search resumes, post jobs, shortlist, verify background |
-| Platform Admin | Runs the platform | Approve colleges and companies, handle abuse, view audit logs |
 
-Each role has its own registration and login flow.
+Each role has its own registration and login flow. New colleges are checked by the platform team before activation through a small internal back-office step (outside the public screens).
 
 ## 4. Scope
 
 ### In scope (MVP)
 
-- Role-based registration, login, email verification, and admin approval for colleges and companies
+- Role-based registration, login, email verification, and platform approval for colleges
 - Student resume builder with PDF export
 - Domain selection and daily self-examination (quizzes) with progress tracking
 - College video upload and student video viewing
-- Library catalogue with in-stock / out-of-stock status
-- Jobs and internships: posting, browsing, applying
-- Company resume search and access (only for resumes students make visible)
-- Background-check requests from companies to colleges
+- Library catalogue with in-stock / out-of-stock status and a college Library section for updates
+- Jobs and internships posted by the college placement cell
+- **Smart job matching**: ranking by domain, skills, performance, progress, and eligibility, with a "Why you match" breakdown
+- Job search and filters
+- Apply from the platform, track applications, and receive notifications
 - Notifications (in-app and email)
 
 ### Out of scope (for now)
 
+- Employer accounts, employer logins, and employer resume search
+- Background-check requests to colleges
 - Live video classes and chat
 - Payments and paid courses
 - Native mobile apps
-- AI features (resume review, mock interviews), planned for later
+- AI resume review and mock interviews (planned for later)
 
 ## 5. User Stories
 
@@ -68,27 +71,19 @@ Each role has its own registration and login flow.
 - As a student, I can see my score history and weak topics, so I know what to study.
 - As a student, I can watch videos my college uploaded, so I can learn my subjects.
 - As a student, I can search the library and see if a book is in stock, so I do not make a wasted trip.
-- As a student, I can apply to jobs and internships and track my applications.
-- As a student, I can choose whether companies see my resume, and approve or reject background-check requests.
+- As a student, I can see jobs ranked by how well they fit my domain, skills, scores, and progress, so I do not waste time on poor matches.
+- As a student, I can see why a job matches me and what to improve to qualify, so I know my next step.
+- As a student, I can search and filter jobs by keyword, domain, type, location, work mode, and deadline.
+- As a student, I can apply to a job from the platform with my resume and track its status.
 
 ### College (Admin, Faculty, Placement Officer, Librarian)
 - As a college admin, I can approve students from my college.
 - As a faculty member, I can upload videos and notes by subject.
 - As a college, I can see student progress by department, year, or individual.
-- As a placement officer, I can post and share internships and jobs for this year and see who applied or got placed.
-- As a placement officer, I can answer a company's background-check request.
+- As a placement officer, I can post jobs and internships with the skills, minimum score, and graduation year needed.
+- As a placement officer, I can see who applied, update each application's status, and mark students as placed.
 - As a librarian, I can add books, edit them, import many at once from a CSV file, update stock, and issue and return books from the Library section.
-- As a user on the login page, I enter my College or Company ID, my own ID, and my password, so the platform knows exactly who I am and where I belong.
-
-### Company
-- As a recruiter, I can create a company profile and get it approved.
-- As a recruiter, I can search resumes by domain, skills, college, year, and score level.
-- As a recruiter, I can post jobs or internships and manage applicants.
-- As a recruiter, I can shortlist candidates.
-- As a recruiter, I can ask the student's college to verify their background.
-
-### Platform Admin
-- As an admin, I can approve or reject colleges and companies, suspend accounts, and read audit logs.
+- As a user on the login page, I enter my College ID, my own ID, and my password, so the platform knows exactly who I am and where I belong.
 
 ## 6. Functional Requirements
 
@@ -98,18 +93,18 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 
 | ID | Requirement | Priority |
 |----|-------------|----------|
-| AUTH-01 | Separate registration for Student, College, and Company | M |
+| AUTH-01 | Separate registration for Student and College | M |
 | AUTH-02 | Email verification before first login | M |
 | AUTH-03 | Login, logout, and "log out of all devices" | M |
 | AUTH-04 | Password reset by emailed one-time link | M |
 | AUTH-05 | Role-based access control on every page and API | M |
-| AUTH-06 | Platform admin approves colleges and companies | M |
-| AUTH-07 | College confirms each student (roll number / college email) | M |
-| AUTH-08 | Multi-factor authentication for college, company, and admin accounts | S |
-| AUTH-09 | Login page asks for organisation ID (College ID or Company ID), the user's own ID (Student ID, Staff ID, or Recruiter ID), and password | M |
-| AUTH-10 | Platform issues a unique College ID and Company ID when the organisation is approved | M |
+| AUTH-06 | New colleges are approved by the platform team before activation | M |
+| AUTH-07 | College confirms each student (Student ID / college email) | M |
+| AUTH-08 | Multi-factor authentication for college accounts | S |
+| AUTH-09 | Login page asks for College ID, the user's own ID (Student ID or Staff ID), and password | M |
+| AUTH-10 | Platform issues a unique College ID when a college is approved | M |
 | AUTH-11 | College can upload a list of valid Student IDs (CSV); matching students are linked automatically | S |
-| AUTH-12 | Registration collects the full details listed in UniBridge_README.md (Login and IDs) for each role | M |
+| AUTH-12 | Registration collects the full details listed in UniBridge_README.md (Login and IDs) | M |
 
 ### 6.2 Student
 
@@ -118,28 +113,56 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | STU-01 | Profile: personal details, College ID, Student ID, department, year, domain | M |
 | STU-02 | Resume builder: education, skills, projects, experience, certificates | M |
 | STU-03 | Resume templates and PDF download | M |
-| STU-04 | Resume visibility setting: private / visible to companies | M |
+| STU-04 | Job preferences: location and work mode | S |
 | STU-05 | Daily test for chosen domain; score saved | M |
 | STU-06 | Progress dashboard: streak, score trend, weak topics | M |
 | STU-07 | Video library from own college; resume watching where left off | M |
 | STU-08 | Library search with stock status | M |
-| STU-09 | Browse and apply to jobs and internships; track status | M |
-| STU-10 | Approve or reject verification requests | M |
+| STU-09 | Privacy page: see what data is used for recommendations and who can see the resume | M |
 
-### 6.3 College
+### 6.3 Smart Job Matching and Applying
+
+| ID | Requirement | Priority |
+|----|-------------|----------|
+| JOB-01 | "Jobs for you" page ranks open jobs by match score | M |
+| JOB-02 | Match score uses domain fit (30%), skills fit (25%), performance (20%), progress (15%), eligibility and preferences (10%) | M |
+| JOB-03 | Each job shows a match percentage and a "Why you match" breakdown | M |
+| JOB-04 | Jobs the student is not eligible for (graduation year, closed deadline) are hidden or clearly marked | M |
+| JOB-05 | If a job needs a higher score, show how much the student should improve | S |
+| JOB-06 | Recommendations refresh after each test, after resume changes, and nightly | M |
+| JOB-07 | Search and filters: keyword, domain, type (job or internship), location, work mode, deadline, minimum match | M |
+| JOB-08 | Save a job for later | S |
+| JOB-09 | Apply from the platform: choose resume, optional note, one application per job | M |
+| JOB-10 | A PDF copy of the resume is saved with the application | M |
+| JOB-11 | "My applications" page with status: Applied, Shortlisted, Interview, Offered, Joined, Rejected, Withdrawn | M |
+| JOB-12 | Student can withdraw an application | S |
+| JOB-13 | Notification to the student on every status change; to the placement cell on every new application | M |
+| JOB-14 | Personal traits (gender, religion, caste, etc.) are never used in matching | M |
+| JOB-15 | External job feeds from official providers to widen the search | C |
+
+### 6.4 College
 
 | ID | Requirement | Priority |
 |----|-------------|----------|
 | COL-01 | Student roster: approve, reject, remove | M |
 | COL-02 | Progress analytics by department, year, student | M |
 | COL-03 | Upload videos and notes, organise by subject and course | M |
-| COL-04 | Library management: books, categories, stock, issue / return | M |
-| COL-05 | Post internships and jobs; see applicants and placements | M |
-| COL-06 | Announcements to students | S |
-| COL-07 | Receive and answer background-check requests | M |
-| COL-08 | Manage staff accounts and their permissions | S |
+| COL-04 | Announcements to students | S |
+| COL-05 | Manage staff accounts and their permissions | S |
+| COL-06 | Placement overview: open drives, applications, students placed | M |
 
-### 6.3.1 College Library Management
+### 6.4.1 Placement Cell (Jobs)
+
+| ID | Requirement | Priority |
+|----|-------------|----------|
+| PLC-01 | Post a job or internship: employer name, title, description, domain, required skills, minimum score, graduation year, location, work mode, deadline | M |
+| PLC-02 | Edit, close, or hide an opening | M |
+| PLC-03 | See applicants with their resume, score, and match percentage | M |
+| PLC-04 | Update application status; the student is notified | M |
+| PLC-05 | Mark a student as placed | M |
+| PLC-06 | Bulk import of openings from CSV with preview | C |
+
+### 6.4.2 College Library Management
 
 | ID | Requirement | Priority |
 |----|-------------|----------|
@@ -153,24 +176,13 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | LIB-08 | History log of every stock change and who made it | M |
 | LIB-09 | Students see updated stock status immediately (In stock with copies, or Out of stock) | M |
 
-### 6.4 Company
-
-| ID | Requirement | Priority |
-|----|-------------|----------|
-| CMP-01 | Company profile with industry and contact details | M |
-| CMP-02 | Resume search with filters (domain, skills, college, year, score band) | M |
-| CMP-03 | View and download resumes marked visible by students | M |
-| CMP-04 | Post jobs and internships; manage applicants | M |
-| CMP-05 | Shortlist and note candidates | S |
-| CMP-06 | Send background-check request to a student's college | M |
-
 ### 6.5 Platform
 
 | ID | Requirement | Priority |
 |----|-------------|----------|
 | PLT-01 | In-app and email notifications | M |
 | PLT-02 | Audit log of sensitive actions | M |
-| PLT-03 | Admin tools: approvals, suspensions, content removal | M |
+| PLT-03 | Internal back-office tools: approve colleges, suspend accounts, remove content | M |
 | PLT-04 | Report abuse on any content or account | S |
 
 ## 7. Non-Functional Requirements
@@ -178,25 +190,27 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | Area | Requirement |
 |------|-------------|
 | Security | Follows UniBridge_security.md: all listed web attack classes are blocked or heavily mitigated |
-| Privacy | Resume shared only when the student allows it; background checks share only consented details |
-| Performance | Pages load in under 3 seconds on a normal connection; API p95 under 500 ms |
+| Privacy | Resume and scores are visible only to the student and staff of the student's own college; a resume goes with an application only when the student applies |
+| Fairness | Matching uses learning and profile data only, and explains every score |
+| Performance | Pages load in under 3 seconds on a normal connection; API p95 under 500 ms; "Jobs for you" opens in under 1 second (scores are pre-computed) |
 | Availability | 99.5% target in the first year; daily backups |
-| Scalability | Handle 10,000 students and 200 companies without redesign |
+| Scalability | Handle 10,000 students and 200 colleges without redesign |
 | Accessibility | Meets WCAG 2.1 AA basics (keyboard use, contrast, labels) |
 | Compatibility | Latest Chrome, Edge, Firefox, Safari; works on mobile screens |
-| Maintainability | Follows UniBridge_Rules.md; test coverage on auth, access control, and core flows |
+| Maintainability | Follows UniBridge_Rules.md; test coverage on auth, access control, matching, and core flows |
 
 ## 8. Success Metrics
 
 - Share of registered students who take at least 3 daily tests a week
 - Number of colleges with at least one video course uploaded
-- Number of companies that post a job or view a resume each month
-- Average time for a college to answer a background-check request
+- Share of students who open "Jobs for you" each week
+- Application rate on recommended jobs compared with non-recommended jobs
+- Number of students placed through the platform
 - Zero critical or high security findings in pre-launch testing
 
 ## 9. Assumptions and Dependencies
 
-- Colleges are willing to confirm their students and answer background checks.
+- Colleges are willing to post openings and manage applications through the placement cell.
 - Question banks for each domain are created by colleges, faculty, or the platform team.
 - Email delivery and cloud video storage services are available.
 - Students are 18 or older, or have guardian consent where required by law.
@@ -206,8 +220,10 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 
 | Risk | Impact | Mitigation |
 |------|--------|-----------|
-| Fake colleges or companies | Loss of trust | Admin approval, document check, audit log |
-| Misuse of student data | Privacy harm | Consent, access logs, minimum data sharing |
+| Fake colleges | Loss of trust | Platform-team approval, document check, audit log |
+| Too few jobs posted | Matching has little to show | Onboard placement cells early; add external job feeds later |
+| Unfair or confusing matching | Students distrust results | Explain every score, exclude personal traits, review weights regularly |
+| Misuse of student data | Privacy harm | Same-college visibility, apply-only sharing, access logs |
 | Large video storage and bandwidth cost | Budget | Size limits, compression, CDN, signed URLs |
 | Not enough domain question content | Low engagement | Start with a few domains, let colleges add questions |
 | Cyber attacks | Data loss, downtime | UniBridge_security.md, testing before launch |
@@ -216,6 +232,6 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 
 | Release | Contents |
 |---------|----------|
-| MVP | Accounts, resume builder, daily tests, videos, library, jobs, resume search, background check |
-| v1.0 | MFA for all org roles, announcements, analytics, polish |
-| Later | AI resume review, mock interviews, live classes, mobile app |
+| MVP | Accounts, resume builder, daily tests, videos, library, placement cell jobs, smart matching, search, apply, application tracking |
+| v1.0 | MFA for college accounts, announcements, analytics, polish |
+| Later | External job feeds, AI resume review, mock interviews, live classes, mobile app, employer accounts |

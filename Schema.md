@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.1 (Draft) |
+| Version | 0.2 (Draft) |
 | Database | PostgreSQL 16 |
 | Related docs | UniBridge_Techspec.md, UniBridge_PRD.md, UniBridge_security.md |
 
@@ -14,7 +14,7 @@
 - Every table has `created_at` and `updated_at` (`timestamptz`).
 - Soft delete (`deleted_at`) for users, resumes, and content; hard delete only through a reviewed admin job.
 - Money is not stored (no payments in MVP).
-- Every query touching student, resume, or verification data must be scoped by owner or college (see `UniBridge_security.md`).
+- Every query touching student, resume, or application data must be scoped by owner or college (see `UniBridge_security.md`).
 - Enums are real PostgreSQL enum types.
 
 ## 2. Entity Relationship Overview
@@ -23,12 +23,10 @@
 erDiagram
   USERS ||--o| STUDENTS : is
   USERS ||--o| COLLEGE_STAFF : is
-  USERS ||--o| COMPANY_USERS : is
   COLLEGES ||--o{ COLLEGE_STAFF : employs
   COLLEGES ||--o{ DEPARTMENTS : has
   COLLEGES ||--o{ STUDENTS : enrols
   DEPARTMENTS ||--o{ STUDENTS : groups
-  COMPANIES ||--o{ COMPANY_USERS : employs
   STUDENTS ||--o| RESUMES : owns
   STUDENTS ||--o{ TEST_ATTEMPTS : takes
   DOMAINS ||--o{ QUESTIONS : contains
@@ -38,14 +36,12 @@ erDiagram
   STUDENTS ||--o{ VIDEO_PROGRESS : tracks
   COLLEGES ||--o{ BOOKS : holds
   BOOKS ||--o{ BOOK_ISSUES : issued
-  COMPANIES ||--o{ OPPORTUNITIES : posts
   COLLEGES ||--o{ OPPORTUNITIES : posts
   OPPORTUNITIES ||--o{ APPLICATIONS : receives
   STUDENTS ||--o{ APPLICATIONS : submits
-  COMPANIES ||--o{ SHORTLISTS : saves
-  COMPANIES ||--o{ VERIFICATION_REQUESTS : sends
-  COLLEGES ||--o{ VERIFICATION_REQUESTS : receives
-  STUDENTS ||--o{ VERIFICATION_REQUESTS : about
+  STUDENTS ||--o{ JOB_RECOMMENDATIONS : gets
+  OPPORTUNITIES ||--o{ JOB_RECOMMENDATIONS : scored_in
+  STUDENTS ||--o{ SAVED_JOBS : saves
 ```
 
 ## 3. Extensions and Enum Types
@@ -55,14 +51,12 @@ CREATE EXTENSION IF NOT EXISTS citext;     -- case-insensitive email
 CREATE EXTENSION IF NOT EXISTS pgcrypto;   -- gen_random_uuid() on older versions
 
 CREATE TYPE user_role AS ENUM
-  ('STUDENT','COLLEGE_ADMIN','FACULTY','PLACEMENT','LIBRARIAN','COMPANY','PLATFORM_ADMIN');
+  ('STUDENT','COLLEGE_ADMIN','FACULTY','PLACEMENT','LIBRARIAN','PLATFORM_ADMIN');   -- PLATFORM_ADMIN is the internal platform team
 CREATE TYPE account_status AS ENUM ('PENDING','ACTIVE','SUSPENDED','REJECTED');
-CREATE TYPE resume_visibility AS ENUM ('PRIVATE','COMPANY_VISIBLE');
+CREATE TYPE work_mode AS ENUM ('ONSITE','HYBRID','REMOTE');
 CREATE TYPE opportunity_type AS ENUM ('JOB','INTERNSHIP');
 CREATE TYPE application_status AS ENUM
   ('APPLIED','SHORTLISTED','INTERVIEW','OFFERED','JOINED','REJECTED','WITHDRAWN');
-CREATE TYPE verification_status AS ENUM
-  ('REQUESTED','STUDENT_APPROVED','STUDENT_REJECTED','COLLEGE_RESPONDED','CLOSED','EXPIRED');
 CREATE TYPE token_purpose AS ENUM ('VERIFY_EMAIL','RESET_PASSWORD');
 CREATE TYPE stock_reason AS ENUM ('ADDED','LOST','DAMAGED','CORRECTION','IMPORTED','ISSUED','RETURNED');
 ```
@@ -137,36 +131,6 @@ CREATE TABLE college_staff (
   designation text,
   UNIQUE (college_id, staff_id)
 );
-
-CREATE TABLE companies (
-  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  code        text UNIQUE,                      -- Company ID, e.g. CMP-4R8T1B, issued on approval; used at login
-  name        text NOT NULL,
-  registration_no text,                         -- CIN or GSTIN
-  industry    text,
-  address     text,
-  city        text,
-  state       text,
-  website     text,
-  size_band   text,
-  official_email citext,
-  phone       text,
-  description text,
-  status      account_status NOT NULL DEFAULT 'PENDING',
-  approved_by uuid REFERENCES users(id),
-  approved_at timestamptz,
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  updated_at  timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE TABLE company_users (
-  user_id     uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  company_id  uuid NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-  recruiter_id text NOT NULL,                   -- Recruiter ID used at login
-  full_name   text NOT NULL,
-  job_title   text,
-  UNIQUE (company_id, recruiter_id)
-);
 ```
 
 ### 4.2 Students, Domains, Resumes
@@ -191,6 +155,9 @@ CREATE TABLE students (
   college_approved boolean NOT NULL DEFAULT false,
   college_approved_by uuid REFERENCES users(id),
   streak_days    int NOT NULL DEFAULT 0,
+  avg_score_30d  numeric(5,2),                  -- average daily-test score, last 30 days (updated by worker)
+  preferred_location text,                      -- job preference
+  preferred_work_mode work_mode,                -- job preference
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now(),
   UNIQUE (college_id, roll_number)
@@ -213,9 +180,7 @@ CREATE TABLE resumes (
   student_id   uuid UNIQUE NOT NULL REFERENCES students(user_id) ON DELETE CASCADE,
   headline     text,
   summary      text,
-  visibility   resume_visibility NOT NULL DEFAULT 'PRIVATE',
   template     text NOT NULL DEFAULT 'classic',
-  search_doc   tsvector,                        -- for full-text search
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now(),
   deleted_at   timestamptz
@@ -249,7 +214,6 @@ CREATE TABLE resume_certificates (
   title text NOT NULL, issuer text, issued_on date
 );
 
-CREATE INDEX resumes_search_idx ON resumes USING GIN (search_doc);
 ```
 
 ### 4.3 Daily Tests and Progress
@@ -391,75 +355,68 @@ CREATE TABLE book_issues (
 -- IN_STOCK when available_copies > 0, else OUT_OF_STOCK.
 ```
 
-### 4.6 Hiring
+### 4.6 Jobs, Matching, and Applications
 
 ```sql
+-- Posted by a college's placement cell; employers are plain text (no employer accounts)
 CREATE TABLE opportunities (
-  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id    uuid REFERENCES companies(id) ON DELETE CASCADE,
-  college_id    uuid REFERENCES colleges(id) ON DELETE CASCADE,   -- posted by placement cell
-  type          opportunity_type NOT NULL,
-  title         text NOT NULL,
-  description   text NOT NULL,
-  domain_id     uuid REFERENCES domains(id),
-  location      text,
-  openings      int,
-  deadline      date,
-  year_for      int,                                -- e.g. 2026 hiring year
-  is_open       boolean NOT NULL DEFAULT true,
-  posted_by     uuid NOT NULL REFERENCES users(id),
-  created_at    timestamptz NOT NULL DEFAULT now(),
-  CHECK (company_id IS NOT NULL OR college_id IS NOT NULL)
-);
-
-CREATE TABLE applications (
-  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  opportunity_id uuid NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
-  student_id     uuid NOT NULL REFERENCES students(user_id) ON DELETE CASCADE,
-  status         application_status NOT NULL DEFAULT 'APPLIED',
-  cover_note     text,
-  created_at     timestamptz NOT NULL DEFAULT now(),
-  updated_at     timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (opportunity_id, student_id)
-);
-
-CREATE TABLE shortlists (
-  company_id  uuid NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-  student_id  uuid NOT NULL REFERENCES students(user_id) ON DELETE CASCADE,
-  note        text,
-  added_by    uuid NOT NULL REFERENCES users(id),
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (company_id, student_id)
-);
-```
-
-### 4.7 Background Verification
-
-```sql
-CREATE TABLE verification_requests (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id      uuid NOT NULL REFERENCES companies(id),
-  college_id      uuid NOT NULL REFERENCES colleges(id),
-  student_id      uuid NOT NULL REFERENCES students(user_id),
-  requested_by    uuid NOT NULL REFERENCES users(id),
-  fields_requested text[] NOT NULL,                  -- e.g. {'ENROLMENT','COURSE','MARKS','ATTENDANCE','CONDUCT'}
-  status          verification_status NOT NULL DEFAULT 'REQUESTED',
-  student_consent_at timestamptz,
-  fields_approved text[],                            -- what the student allowed
-  expires_at      timestamptz NOT NULL,
+  college_id      uuid NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+  employer_name   text NOT NULL,
+  type            opportunity_type NOT NULL,
+  title           text NOT NULL,
+  description     text NOT NULL,
+  domain_id       uuid REFERENCES domains(id),
+  required_skills text[] NOT NULL DEFAULT '{}',
+  min_score       smallint CHECK (min_score BETWEEN 0 AND 100),   -- minimum average test score, optional
+  graduation_year int,                                            -- eligible graduation year, optional
+  location        text,
+  work_mode       work_mode,
+  pay_text        text,                                           -- stipend or salary, shown as written
+  apply_by        date,
+  info_url        text,                                           -- optional, shown as a link only (never fetched by the server)
+  is_open         boolean NOT NULL DEFAULT true,
+  search_doc      tsvector,                                       -- full-text search on title and description
+  posted_by       uuid NOT NULL REFERENCES users(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE verification_responses (
-  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  request_id    uuid UNIQUE NOT NULL REFERENCES verification_requests(id) ON DELETE CASCADE,
-  responded_by  uuid NOT NULL REFERENCES users(id),
-  details       jsonb NOT NULL,                      -- only approved fields
-  remarks       text,
-  created_at    timestamptz NOT NULL DEFAULT now()
+-- Pre-computed by the worker so "Jobs for you" opens fast
+CREATE TABLE job_recommendations (
+  student_id     uuid NOT NULL REFERENCES students(user_id) ON DELETE CASCADE,
+  opportunity_id uuid NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  score          smallint NOT NULL CHECK (score BETWEEN 0 AND 100),
+  eligible       boolean NOT NULL,
+  reasons        jsonb NOT NULL,   -- {"domain":30,"skills":18,"performance":16,"progress":12,"preferences":8,
+                                   --  "matchedSkills":["Python","SQL"],"gap":null,"weakTopic":"SQL joins"}
+  computed_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, opportunity_id)
+);
+
+CREATE TABLE saved_jobs (
+  student_id     uuid NOT NULL REFERENCES students(user_id) ON DELETE CASCADE,
+  opportunity_id uuid NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, opportunity_id)
+);
+
+CREATE TABLE applications (
+  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  opportunity_id       uuid NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  student_id           uuid NOT NULL REFERENCES students(user_id) ON DELETE CASCADE,
+  status               application_status NOT NULL DEFAULT 'APPLIED',
+  cover_note           text,
+  resume_pdf_key       text NOT NULL,                -- PDF copy saved at apply time (private bucket)
+  match_score_at_apply smallint,
+  status_updated_by    uuid REFERENCES users(id),
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  updated_at           timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (opportunity_id, student_id)
 );
 ```
+
+**Match score (0 to 100):** domain 30 + skills 25 + performance 20 + progress 15 + eligibility and preferences 10. Only learning and profile fields are inputs; personal traits are never read.
 
 ### 4.8 Platform
 
@@ -488,7 +445,7 @@ CREATE TABLE audit_logs (
   id          bigserial PRIMARY KEY,
   actor_id    uuid REFERENCES users(id),
   actor_role  user_role,
-  action      text NOT NULL,                         -- e.g. RESUME_VIEWED, VERIFICATION_APPROVED
+  action      text NOT NULL,                         -- e.g. APPLICATION_STATUS_CHANGED, COLLEGE_APPROVED
   entity_type text,
   entity_id   uuid,
   ip_address  inet,
@@ -506,17 +463,16 @@ Sessions live in Redis (not in PostgreSQL), keyed by a random session ID.
 | Table | Index | Why |
 |-------|-------|-----|
 | students | `(college_id, department_id, graduation_year)` | College roster and analytics |
-| resumes | GIN on `search_doc` | Resume search |
-| resumes | `(visibility) WHERE deleted_at IS NULL` | Company search filter |
 | test_attempts | `(student_id, test_date DESC)` | Progress history |
 | questions | `(domain_id, topic_id, active)` | Picking daily questions |
 | videos | `(course_id, position)` | Course page |
 | books | GIN on `to_tsvector(title or author)`, `(college_id, category_id)`, `(college_id, isbn)` | Library search and duplicate check on import |
 | book_stock_log | `(book_id, created_at DESC)`, `(college_id, created_at DESC)` | Stock history |
 | book_issues | `(college_id via book)`, `(student_id, returned_at)`, `(due_on) WHERE returned_at IS NULL` | Overdue report |
-| opportunities | `(is_open, domain_id, deadline)` | Job browsing |
+| opportunities | `(college_id, is_open, domain_id, apply_by)`, GIN on `search_doc` | Job browsing and search |
+| job_recommendations | `(student_id, score DESC) WHERE eligible` | "Jobs for you" list |
+| saved_jobs | `(student_id, created_at DESC)` | Saved jobs |
 | applications | `(student_id)`, `(opportunity_id, status)` | Tracking and applicants |
-| verification_requests | `(college_id, status)`, `(student_id, status)` | Queues |
 | notifications | `(user_id, read_at)` | Unread badge |
 | audit_logs | `(entity_type, entity_id)`, `(actor_id, created_at)` | Investigations |
 
@@ -525,12 +481,14 @@ Sessions live in Redis (not in PostgreSQL), keyed by a random session ID.
 | Data | Who can read | Condition |
 |------|--------------|-----------|
 | Student profile | The student; staff of the same college | `students.college_id` matches |
-| Resume | The student; companies | Companies only when `visibility = COMPANY_VISIBLE`, student `college_approved`, and account `ACTIVE` |
+| Resume | The student; staff of the student's college | A PDF copy goes with an application only when the student applies |
+| Opportunities | Students and staff of the posting college | Only staff with `PLACEMENT` or `COLLEGE_ADMIN` role can create or edit |
+| Job recommendations | The student only | Scores and reasons are not shown to other students |
+| Applications | The student; `PLACEMENT` and `COLLEGE_ADMIN` staff of the same college | Only placement staff can change the status |
 | Test attempts | The student; staff of the same college | Same college only |
 | Videos | Students and staff of the owning college | Signed URL issued after check |
 | Books | Same college | Library search is limited to the student's own college; only librarian and college admin can change books or stock |
-| Login lookup | Server only | Organisation found by `colleges.code` / `companies.code`, then user by Student ID, Staff ID, or Recruiter ID inside that organisation |
-| Verification response | The requesting company | Only fields in `fields_approved` |
+| Login lookup | Server only | College found by `colleges.code`, then user by Student ID or Staff ID inside that college |
 | Audit logs | Platform admin | Read-only |
 
 ## 7. Seed Data

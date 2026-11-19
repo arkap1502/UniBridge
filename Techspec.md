@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.1 (Draft) |
+| Version | 0.2 (Draft) |
 | Related docs | UniBridge_PRD.md, UniBridge_Schema.md, UniBridge_AppFlow.md, UniBridge_security.md, UniBridge_Rules.md |
 
 > The stack below is a recommended default. Swapping a piece (for example Express for Flask or Django) is fine as long as the rules in `UniBridge_security.md` and `UniBridge_Rules.md` are still met.
@@ -59,8 +59,8 @@ unibridge/
     web/            # Next.js frontend
     api/            # Express API
       src/
-        modules/    # auth, students, colleges, companies, resumes, tests,
-                    # videos, library, opportunities, verification, notifications, admin
+        modules/    # auth, students, colleges, resumes, tests, videos, library,
+                    # jobs, matching, applications, placement, notifications, backoffice
         middleware/ # auth, rbac, validate, rateLimit, errorHandler
         lib/        # prisma, redis, storage, mailer, logger
         jobs/       # background jobs
@@ -76,13 +76,13 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 
 ## 4. Authentication and Authorization
 
-- **Sessions:** opaque random session ID stored in Redis; the browser holds only a cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-` prefix). Idle timeout 30 minutes, absolute timeout 12 hours (shorter for admin).
-- **Login identifiers:** the login form sends `role`, `organisationCode` (College ID like `COL-7K2M9X` or Company ID like `CMP-4R8T1B`), `memberId` (Student ID, Staff ID, or Recruiter ID), and `password`. The server finds the organisation by its code, then the user by `(organisation, memberId)`, then checks the password. Platform admins sign in with email and password. If any part is wrong, the answer is the same generic error. IDs are not secrets and never replace the password or MFA.
+- **Sessions:** opaque random session ID stored in Redis; the browser holds only a cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-` prefix). Idle timeout 30 minutes, absolute timeout 12 hours (shorter for back-office accounts).
+- **Login identifiers:** the login form sends `role` (`STUDENT` or `COLLEGE_STAFF`), `organisationCode` (the College ID, like `COL-7K2M9X`), `memberId` (Student ID or Staff ID), and `password`. The server finds the college by its code, then the user by `(college, memberId)`, then checks the password. Back-office users sign in with email, password, and a second-step code on a separate internal page. If any part is wrong, the answer is the same generic error. IDs are not secrets and never replace the password or MFA.
 - **Passwords:** Argon2id; minimum 10 characters; checked against common and breached lists.
-- **MFA:** TOTP for college, company, and admin accounts.
+- **MFA:** TOTP for college and back-office accounts; offered to students.
 - **Email tokens:** 32 random bytes, stored hashed, single-use, expire in 30 minutes.
-- **RBAC:** roles are `STUDENT`, `COLLEGE_ADMIN`, `FACULTY`, `PLACEMENT`, `LIBRARIAN`, `COMPANY`, `PLATFORM_ADMIN`. A middleware checks the role, and the service layer checks ownership (for example, a faculty member can only see students of their own college).
-- **Approval states:** colleges and companies start as `PENDING` and cannot use the platform until approved.
+- **RBAC:** roles are `STUDENT`, `COLLEGE_ADMIN`, `FACULTY`, `PLACEMENT`, `LIBRARIAN`, and the internal `PLATFORM_ADMIN` (platform team). A middleware checks the role, and the service layer checks ownership (for example, a faculty member can only see students of their own college).
+- **Approval states:** colleges start as `PENDING` and cannot use the platform until the platform team approves them; students stay unapproved until their college confirms them.
 
 ## 5. API Design
 
@@ -98,9 +98,8 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 |--------|----------------|-----|---------|
 | Auth | `POST /auth/register/student` | Public | Register student |
 | Auth | `POST /auth/register/college` | Public | Register college (pending approval) |
-| Auth | `POST /auth/register/company` | Public | Register company (pending approval) |
 | Auth | `POST /auth/verify-email` | Public | Verify email token |
-| Auth | `POST /auth/login` | Public | Body: role, organisationCode, memberId, password (admin: email, password) |
+| Auth | `POST /auth/login` | Public | Body: role, organisationCode (College ID), memberId (Student ID or Staff ID), password |
 | Auth | `POST /auth/logout` | Any | End session |
 | Auth | `GET /auth/organisations/lookup?code=` | Public | Optional: shows the organisation name for a code so the user can confirm it; rate limited and returns the same shape for unknown codes |
 | Auth | `POST /auth/password/forgot`, `POST /auth/password/reset` | Public | Reset flow |
@@ -108,7 +107,6 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 | Student | `GET/PATCH /students/me` | Student | Own profile |
 | Resume | `GET/PUT /resumes/me` | Student | Resume data |
 | Resume | `GET /resumes/me/pdf` | Student | Download PDF |
-| Resume | `PATCH /resumes/me/visibility` | Student | Private or visible |
 | Tests | `GET /tests/today` | Student | Today's questions |
 | Tests | `POST /tests/:id/submit` | Student | Submit answers |
 | Tests | `GET /progress/me` | Student | Scores, streak, weak topics |
@@ -123,27 +121,34 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 | Library | `GET /library/reports/:type` | Librarian, college admin | out-of-stock, low-stock, overdue, most-issued |
 | Library | `GET /library/stock-log` | Librarian, college admin | History of stock changes |
 | College | `POST /college/student-ids/import` | College admin | Upload valid Student ID list (CSV) |
-| Opportunities | `GET /opportunities` | Student | Browse |
-| Opportunities | `POST /opportunities` | Company, placement | Post |
-| Applications | `POST /opportunities/:id/apply` | Student | Apply |
-| Applications | `GET /opportunities/:id/applications` | Poster | Applicants |
-| Resume search | `GET /company/resumes?domain=&skills=&college=&year=` | Company | Search visible resumes |
-| Shortlist | `POST /company/shortlist` | Company | Save candidate |
-| Verification | `POST /verifications` | Company | Request background check |
-| Verification | `GET /verifications/incoming` | College (placement) | See requests |
-| Verification | `POST /verifications/:id/consent` | Student | Approve or reject |
-| Verification | `POST /verifications/:id/respond` | College (placement) | Send answer |
+| Profile | `GET/PATCH /students/me/preferences` | Student | Job preferences (location, work mode) |
+| Jobs | `GET /jobs/recommended` | Student | "Jobs for you": pre-computed, sorted by match |
+| Jobs | `GET /jobs?query=&domain=&type=&location=&mode=&deadline=&minMatch=&sort=` | Student | Search and filter |
+| Jobs | `GET /jobs/:id` | Student | Details with "Why you match" |
+| Jobs | `POST /jobs/:id/save`, `DELETE /jobs/:id/save` | Student | Save or unsave |
+| Applications | `POST /jobs/:id/apply` | Student | Apply with resume and note |
+| Applications | `GET /applications/me` | Student | My applications |
+| Applications | `POST /applications/:id/withdraw` | Student | Withdraw |
+| Placement | `POST /placement/jobs`, `PATCH /placement/jobs/:id`, `POST /placement/jobs/:id/close` | Placement officer | Post, edit, close |
+| Placement | `GET /placement/jobs/:id/applicants` | Placement officer | Applicants with score and match % |
+| Placement | `PATCH /placement/applications/:id/status` | Placement officer | Update status; student is notified |
+| Placement | `POST /placement/applications/:id/placed` | Placement officer | Mark placed |
+| Back-office | `GET /backoffice/colleges/pending`, `POST /backoffice/colleges/:id/approve` | Platform team | Approve colleges (internal) |
 | College | `GET /college/students`, `PATCH /college/students/:id` | College admin | Approve or remove students |
 | College | `GET /college/analytics` | College | Progress reports |
-| Admin | `GET /admin/pending`, `POST /admin/approve/:id` | Platform admin | Approvals |
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read` | Any | In-app notices |
 
 ## 6. Key Technical Designs
 
-### 6.1 Resume Search
-- Only resumes with `visibility = COMPANY_VISIBLE` and a verified, approved student are searchable.
-- PostgreSQL full-text search index on skills, education, and projects, plus filters on domain, college, year, and score band.
-- Contact details are shown only after the student applies or approves contact.
+### 6.1 Smart Job Matching
+- Jobs are posted by the college placement cell with domain, required skills, minimum score, graduation year, location, work mode, and deadline.
+- A worker computes a **match score (0 to 100)** for each eligible student and job and stores it with the reasons in `job_recommendations`, so the "Jobs for you" page opens fast.
+- **Components:** domain fit 30%; skills fit 25% (resume skills against required skills); performance 20% (average of the last 30 days of daily test scores against the job's minimum score); progress 15% (streak, tests per week, course completion); eligibility and preferences 10% (graduation year, location, work mode).
+- **Not eligible:** wrong graduation year, closed job, or passed deadline. A job that needs a higher score is shown as "Not eligible yet" with the gap and the student's weak topic.
+- **Recompute when:** a daily test is submitted, the resume or preferences change, a job is created or edited, and nightly. Triggers go through the Redis queue and are de-duplicated per student.
+- **Fairness:** only learning and profile data goes into the engine. Gender, religion, caste, disability, and other personal traits are never read; a unit test checks the list of inputs.
+- **"Why you match":** the stored reasons, showing points per component, matched skills, and the weak topic.
+- **Search:** PostgreSQL full-text search on title and description, with filters for domain, type, location, work mode, and deadline. Results are ordered by match score unless the student picks another sort.
 
 ### 6.2 Video Upload and Streaming
 1. Faculty asks for an upload URL; the API checks role and college, then returns a pre-signed URL limited to one file, allowed type (`video/mp4`, `video/webm`), and a maximum size.
@@ -165,15 +170,16 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 - **Stock adjustments** cannot make `available_copies` negative or greater than `total_copies`; lost or damaged copies reduce `total_copies` and are recorded with a reason.
 - **Issue by Student ID:** the librarian types the Student ID; the API looks it up **inside the librarian's own college only**.
 
-### 6.5 Background Verification
-1. Company sends a request naming the student and the details it wants (for example enrolment, course, marks, attendance, conduct).
-2. The student gets a notification and approves or rejects it.
-3. If approved, the college's placement officer sees the request and replies with an official answer.
-4. The company sees only the approved details. Every step is written to the audit log.
-5. Requests expire after a set time if unanswered.
+### 6.5 Applying and Tracking
+1. The student opens a job; the API checks eligibility (graduation year, deadline, job open, same college).
+2. The student picks a resume and an optional note; the API creates the application in one transaction (one per student and job).
+3. A worker saves a PDF copy of the resume with the application, so later edits do not change what was sent.
+4. The placement officer sees applicants with resume, score, and match percentage.
+5. The placement officer updates the status (Shortlisted, Interview, Offered, Joined, Rejected); the student is notified. The student can withdraw before an offer.
+6. Every apply, withdraw, and status change is written to the audit log.
 
 ### 6.6 Notifications
-- Events (approval, new opportunity, application update, verification step) create a notification row and queue an email.
+- Events (approval, new matched job, application update) create a notification row and queue an email.
 - Email sending runs in the worker with retries.
 
 ## 7. Configuration and Secrets
@@ -207,7 +213,7 @@ Access-control tests are required: for each endpoint, a test proves that other r
 |------|--------|
 | Page load (3G fast) | under 3 s |
 | API p95 | under 500 ms |
-| Resume search p95 | under 800 ms |
+| Jobs for you p95 | under 500 ms (scores are pre-computed) |
 | Daily test submit | under 300 ms |
 | Concurrent users (launch) | 1,000 |
 

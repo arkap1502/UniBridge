@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.1 (Draft) |
+| Version | 0.2 (Draft) |
 | Related docs | UniBridge_PRD.md, UniBridge_Techspec.md, UniBridge_Schema.md |
 
 This document shows how each person moves through the website: what they see, what they can do, and what happens next.
@@ -16,26 +16,21 @@ flowchart TD
   A[Landing page] --> B{Choose role}
   B --> S[Student]
   B --> C[College]
-  B --> P[Company]
   S --> S1[Register + verify email]
   S1 --> S2[College approves student]
   S2 --> S3[Student dashboard]
   C --> C1[Register + verify email]
-  C1 --> C2[Platform admin approves]
+  C1 --> C2[Platform team approves college]
   C2 --> C3[College dashboard]
-  P --> P1[Register + verify email]
-  P1 --> P2[Platform admin approves]
-  P2 --> P3[Company dashboard]
-  S3 <--> C3
-  C3 <--> P3
-  P3 <--> S3
+  C3 -->|posts jobs, videos, books| S3
+  S3 -->|progress, applications| C3
 ```
 
-## 2. Registration and Login (all roles)
+## 2. Registration and Login
 
 ```mermaid
 flowchart TD
-  R[Open Register page] --> RR[Pick role: Student / College / Company]
+  R[Open Register page] --> RR[Pick role: Student / College]
   RR --> F[Fill role-specific form]
   F --> V[Server validates input]
   V -->|invalid| F
@@ -43,7 +38,7 @@ flowchart TD
   E --> L[Click link in email]
   L --> AP{Needs approval?}
   AP -->|Student| SC[Waiting for college approval]
-  AP -->|College or Company| PA[Waiting for platform admin approval]
+  AP -->|College| PA[Waiting for platform team approval]
   AP -->|Approved| LG[Login]
   SC --> LG
   PA --> LG
@@ -54,7 +49,7 @@ flowchart TD
 ```
 
 **Rules**
-- Login errors never say whether the email or password was wrong.
+- Login errors never say whether the ID or password was wrong.
 - After too many failed attempts the account is slowed down and the owner is emailed.
 - Forgot password: email link, valid 30 minutes, one use.
 
@@ -65,12 +60,8 @@ flowchart TD
   L[Login page] --> R{Select role}
   R -->|Student| S[College ID + Student ID + Password]
   R -->|College staff| C[College ID + Staff ID + Password]
-  R -->|Company recruiter| P[Company ID + Recruiter ID + Password]
-  R -->|Platform admin| A[Email + Password]
-  S --> V[Server checks organisation, member ID, password, account status]
+  S --> V[Server checks college, member ID, password, account status]
   C --> V
-  P --> V
-  A --> V
   V -->|Any part wrong| E[Same generic error]
   V -->|Correct| M{MFA required?}
   M -->|Yes| T[Enter 6-digit code] --> D[Role dashboard]
@@ -81,10 +72,8 @@ flowchart TD
 |----------|---------|---------|---------|
 | Student | College ID (`COL-...`) | Student ID | Password |
 | College staff | College ID (`COL-...`) | Staff ID | Password |
-| Company | Company ID (`CMP-...`) | Recruiter ID | Password |
-| Platform admin | Email | Password | Code |
 
-The College ID or Company ID field can show the organisation's name after the user types the code, so they can confirm it is the right one. Links on the page: Forgot password, Forgot my ID (sent to the registered email), Register.
+The College ID field can show the college's name after the user types the code, so they can confirm it is the right one. Links on the page: Forgot password, Forgot my ID (sent to the registered email), Register.
 
 ## 3. Student Flow
 
@@ -95,32 +84,89 @@ flowchart TD
   SD --> PR[Progress]
   SD --> LV[Learn: videos and notes]
   SD --> LB[Library]
-  SD --> JB[Jobs and internships]
+  SD --> JB[Jobs for you]
+  SD --> AP[My applications]
   SD --> NT[Notifications]
   RB --> RB1[Fill sections] --> RB2[Preview] --> RB3[Download PDF]
-  RB2 --> RB4[Set visibility: private or visible to companies]
   DT --> DT1[Pick domain first time] --> DT2[Answer questions] --> DT3[See score and explanations] --> PR
+  DT3 -->|scores change| JB
   LV --> LV1[Choose course] --> LV2[Watch video] --> LV3[Progress saved]
   LB --> LB1[Search or filter] --> LB2[See In stock / Out of stock]
-  JB --> JB1[Browse and filter] --> JB2[Apply] --> JB3[Track status]
-  NT --> VR[Verification request: approve or reject]
+  JB --> JB1[Ranked jobs with match %] --> JB2[Open job] --> JB3[Apply]
+  AP --> AP1[Track status]
 ```
 
 ### Student pages
 
 | Page | Route | Purpose |
 |------|-------|---------|
-| Dashboard | `/student` | Summary, streak, new jobs, notices |
-| Profile | `/student/profile` | Personal and college details |
-| Resume | `/student/resume` | Build, preview, download, visibility |
+| Dashboard | `/student` | Summary, streak, matched jobs, notices |
+| Profile | `/student/profile` | Personal and college details, job preferences |
+| Resume | `/student/resume` | Build, preview, download |
 | Daily test | `/student/test` | Today's questions |
 | Progress | `/student/progress` | Scores, topics, history |
 | Learn | `/student/learn` | Courses and videos |
 | Library | `/student/library` | Book search and stock |
-| Jobs | `/student/jobs` | Openings and applications |
-| Privacy | `/student/privacy` | Visibility and background-check requests |
+| Jobs for you | `/student/jobs` | Ranked jobs, search, filters |
+| Job details | `/student/jobs/:id` | Description, "Why you match", apply |
+| My applications | `/student/applications` | Status of every application |
+| Privacy | `/student/privacy` | What data is used for matching and who can see it |
 
-## 4. College Flow
+## 4. Smart Job Matching Flow
+
+```mermaid
+flowchart LR
+  E1[Daily test submitted] --> Q[Queue: recompute matches]
+  E2[Resume or preferences changed] --> Q
+  E3[New or edited job] --> Q
+  N[Nightly refresh] --> Q
+  Q --> W[Worker scores each job for the student]
+  W --> H{Eligible?}
+  H -->|No| X[Hide or mark Not eligible + show gap]
+  H -->|Yes| S[Store score + reasons]
+  S --> J[Jobs for you page, sorted by match]
+```
+
+**Score recipe:** domain fit 30%, skills fit 25%, performance 20%, progress 15%, eligibility and preferences 10%.
+
+### "Jobs for you" screen
+
+| Area | What the student sees |
+|------|----------------------|
+| Left panel | Match profile: domain, average score, streak, weak topic; sort and filters |
+| Job cards | Title, employer, location, type, reason chips, match percentage, Apply button |
+| Search bar | Keyword search with domain, type, location, work mode, deadline, and minimum match filters |
+| Empty state | "No matches yet. Take today's test or complete your resume to improve matches." |
+
+## 5. Apply Flow
+
+```mermaid
+flowchart TD
+  J[Open job] --> M[Read "Why you match"]
+  M --> Q{Eligible?}
+  Q -->|No| G[See what to improve] --> J2[Back to Jobs for you]
+  Q -->|Yes| A[Choose resume + optional note]
+  A --> C[Confirm Apply]
+  C --> S[Save application + PDF copy of resume]
+  S --> N1[Notify placement cell]
+  S --> N2[Show in My applications]
+```
+
+### Application statuses
+
+```mermaid
+flowchart LR
+  A[Applied] --> B[Shortlisted] --> C[Interview] --> D[Offered] --> E[Joined]
+  A --> X[Rejected]
+  B --> X
+  C --> X
+  A --> W[Withdrawn by student]
+  B --> W
+```
+
+The placement cell updates the status; the student is notified each time.
+
+## 6. College Flow
 
 ```mermaid
 flowchart TD
@@ -129,15 +175,12 @@ flowchart TD
   CD --> VD[Videos]
   CD --> LB[Library admin]
   CD --> PL[Placements]
-  CD --> VQ[Verification requests]
   ST --> ST1[Approve / reject / remove student]
   AN --> AN1[Filter by department, year, student]
   VD --> VD1[Upload video] --> VD2[Add subject and course] --> VD3[Publish]
   LB --> LB1[Add or edit book] --> LB2[Update stock] --> LB3[Issue / return]
-  PL --> PL1[Post job or internship] --> PL2[See applicants] --> PL3[Mark placed]
-  VQ --> VQ1[Open request] --> VQ2{Student consented?}
-  VQ2 -->|Yes| VQ3[Confirm details and send reply]
-  VQ2 -->|No| VQ4[Request closed]
+  PL --> PL1[Post job or internship] --> PL2[Set skills, minimum score, graduation year]
+  PL2 --> PL3[See applicants with match %] --> PL4[Update status] --> PL5[Mark placed]
 ```
 
 ### College pages
@@ -150,65 +193,17 @@ flowchart TD
 | Videos | `/college/videos` | Faculty |
 | Library | `/college/library` | Librarian, college admin |
 | Placements | `/college/placements` | Placement officer |
-| Verifications | `/college/verifications` | Placement officer |
+| Post a job | `/college/placements/new` | Placement officer |
+| Applicants | `/college/placements/:id/applicants` | Placement officer |
 | Staff | `/college/staff` | College admin |
 
-## 5. Company Flow
-
-```mermaid
-flowchart TD
-  PD[Company dashboard] --> RS[Resume search]
-  PD --> OP[Openings]
-  PD --> SL[Shortlist]
-  PD --> BV[Background checks]
-  RS --> RS1[Filter by domain, skills, college, year, score] --> RS2[View resume] --> SL
-  OP --> OP1[Post job or internship] --> OP2[Review applicants] --> SL
-  SL --> BV1[Request background check]
-  BV --> BV2[Wait for student consent and college reply] --> BV3[View verified details]
-```
-
-### Company pages
-
-| Page | Route |
-|------|-------|
-| Dashboard | `/company` |
-| Profile | `/company/profile` |
-| Resume search | `/company/resumes` |
-| Openings | `/company/openings` |
-| Applicants | `/company/openings/:id/applicants` |
-| Shortlist | `/company/shortlist` |
-| Background checks | `/company/verifications` |
-
-## 6. Background-Check Flow
-
-```mermaid
-sequenceDiagram
-  participant C as Company
-  participant P as Platform
-  participant S as Student
-  participant L as College
-  C->>P: Request check (student, details wanted)
-  P->>S: Notification: approve or reject?
-  S->>P: Consent (or reject)
-  alt Student approves
-    P->>L: Request appears in placement officer's queue
-    L->>P: Confirms details and sends reply
-    P->>C: Verified details shown
-  else Student rejects
-    P->>C: Request closed (no details shared)
-  end
-  Note over P: Every step is written to the audit log
-```
-
-**Statuses:** `REQUESTED` → `STUDENT_APPROVED` / `STUDENT_REJECTED` → `COLLEGE_RESPONDED` → `CLOSED` (or `EXPIRED`).
-
-## 7. Approval Flow (Platform Admin)
+## 7. Approval Flow (Platform Team, Internal)
 
 ```mermaid
 flowchart LR
-  N[New college or company] --> Q[Pending queue]
-  Q --> RV[Admin reviews details and documents]
-  RV -->|Approve| OK[Account active + email sent]
+  N[New college] --> Q[Pending queue]
+  Q --> RV[Team reviews details and documents]
+  RV -->|Approve| OK[College active + College ID emailed]
   RV -->|Reject| NO[Rejected + reason emailed]
   RV -->|Need more info| MI[Info requested]
   MI --> RV
@@ -254,25 +249,15 @@ flowchart TD
 
 CSV columns: `title, author, isbn, publisher, edition, language, category, shelf_location, copies`. A sample file can be downloaded from the import page.
 
-## 9. Opportunity and Application Flow
-
-```mermaid
-flowchart LR
-  A[Company or placement officer posts opening] --> B[Visible to eligible students]
-  B --> C[Student applies]
-  C --> D[Applied] --> E[Shortlisted] --> F[Interview] --> G[Offered] --> H[Joined]
-  D --> X[Rejected]
-  E --> X
-  F --> X
-```
-
-## 10. Error and Empty States
+## 9. Error and Empty States
 
 | Situation | What the user sees |
 |-----------|--------------------|
 | Not logged in | Redirect to login, then back to the page |
 | Wrong role for a page | "You do not have access" page (403) |
 | Account pending approval | Waiting page with status |
-| Resume private | Company sees "Not available" |
+| No matched jobs | Tips to improve matches (take the daily test, complete the resume) |
+| Job deadline passed | "Applications closed" label, Apply disabled |
+| Already applied | "Applied" label with link to My applications |
 | No search results | Friendly message and filter tips |
 | Server error | Generic message with a reference ID (no technical details) |

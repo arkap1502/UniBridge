@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.1 (Draft) |
+| Version | 0.2 (Draft) |
 | Related docs | UniBridge_PRD.md, UniBridge_Techspec.md, UniBridge_Schema.md, UniBridge_Tracker.md, UniBridge_Rules.md, UniBridge_security.md |
 
 > Time estimates assume one to three developers working part time. Adjust them as the team becomes clearer. Progress is recorded in `UniBridge_Tracker.md`.
@@ -21,14 +21,13 @@
 | Phase | Name | Duration | Result |
 |-------|------|----------|--------|
 | 0 | Setup and foundations | 1 week | Repo, CI, database, empty app running |
-| 1 | Accounts and security core | 2 weeks | Register, verify, login, roles, approvals |
+| 1 | Accounts and security core | 2 weeks | Register, verify, login with IDs, roles, college approval |
 | 2 | Student features | 3 weeks | Resume, daily tests, progress |
 | 3 | College features | 3 weeks | Students, videos, library, analytics |
-| 4 | Hiring | 3 weeks | Opportunities, applications, resume search |
-| 5 | Background verification and notifications | 2 weeks | Company to college checks, notices |
-| 6 | Hardening, testing, launch | 2 weeks | Security testing, load test, deployment |
+| 4 | Jobs, matching, and applying | 3 weeks | Placement cell postings, match scores, search, apply, tracking |
+| 5 | Notifications, hardening, launch | 2 weeks | Alerts, security testing, load test, deployment |
 
-Total: about 16 weeks.
+Total: about 14 weeks.
 
 ## 3. Phase Details
 
@@ -39,7 +38,7 @@ Total: about 16 weeks.
 - Set up TypeScript, ESLint, Prettier, and commit hooks.
 - Set up PostgreSQL, Redis, and Prisma; add the first migration (extensions, enums).
 - Create the Express app with health check, structured logging, and error handler.
-- Create the Next.js app with base layout and design tokens.
+- Create the Next.js app with base layout and design tokens (navy, teal, amber, light grey).
 - Set up GitHub Actions: lint, type-check, test, `npm audit`.
 - Add `.env.example`, secret scanning, and Dependabot.
 
@@ -54,17 +53,17 @@ Total: about 16 weeks.
 ### Phase 1: Accounts and Security Core (Weeks 2 to 3)
 
 **Tasks**
-- Tables: users, email_tokens, colleges, departments, companies, staff, students, audit_logs.
-- Registration for student, college, and company; email verification.
-- Platform issues a unique College ID and Company ID when an organisation is approved; staff, recruiter, and student IDs are stored per organisation.
+- Tables: users, email_tokens, colleges, departments, staff, students, audit_logs.
+- Registration for student and college; email verification.
+- Platform issues a unique College ID when a college is approved; staff and student IDs are stored per college.
 - Registration forms collect the full details listed in `UniBridge_README.md` (Login and IDs).
-- Login page with role tabs: organisation ID + member ID + password; generic errors; "Forgot my ID" sent to the registered email.
+- Login page with Student and College tabs: College ID + member ID + password; generic errors; "Forgot my ID" sent to the registered email.
 - Login and logout with Redis sessions; CSRF tokens.
 - Password reset; password strength and breached-password check.
 - Role middleware and ownership checks.
-- Platform admin approval screen (colleges, companies).
-- College approves students.
-- MFA (TOTP) for college, company, and admin.
+- Internal back-office screen for the platform team to approve colleges.
+- College approves students; optional Student ID list upload (CSV).
+- MFA (TOTP) for college accounts.
 - Role-based dashboards (empty shells).
 
 **Security tasks**
@@ -73,18 +72,18 @@ Total: about 16 weeks.
 - Audit log entries for login, approval, and role changes.
 
 **Exit criteria**
-- All three roles can register, verify, get approved, and log in.
-- Tests prove a student cannot open college or company routes, and users from one college cannot see another's data.
+- Students and colleges can register, verify, get approved, and log in.
+- Tests prove a student cannot open college routes, and users from one college cannot see another's data.
 
 ### Phase 2: Student Features (Weeks 4 to 6)
 
 **Tasks**
-- Student profile and domain selection.
+- Student profile, domain selection, and job preferences (location, work mode).
 - Resume builder (all sections), templates, preview, PDF export.
-- Resume visibility setting.
-- Question bank tables and admin or college question entry.
+- Question bank tables and college or platform question entry.
 - Daily test: generate, answer, score on the server, explanations.
 - Progress dashboard: streak, score trend, weak topics.
+- Privacy page: what data is used for recommendations and who can see it.
 - Student dashboard summary.
 
 **Security tasks**
@@ -106,9 +105,7 @@ Total: about 16 weeks.
 - Library CSV import with preview and commit; formula-injection protection.
 - Library issue by Student ID, return, and reports (out of stock, low stock, overdue, most issued).
 - Student library search with live stock status.
-- Optional Student ID list upload (CSV) so students are linked automatically at registration.
-- Announcements.
-- Staff accounts and permissions.
+- Announcements and staff accounts with permissions.
 
 **Security tasks**
 - File type, size, and content checks; malware scan job; private bucket.
@@ -119,46 +116,39 @@ Total: about 16 weeks.
 - A faculty member uploads a video and only students of that college can watch it.
 - Library stock status is correct after issue and return.
 
-### Phase 4: Hiring (Weeks 10 to 12)
+### Phase 4: Jobs, Matching, and Applying (Weeks 10 to 12)
 
 **Tasks**
-- Opportunities: create, edit, close; browse and filter for students.
-- Applications and status tracking.
-- Company profile.
-- Resume search: full-text index, filters, visibility rules, resume view and download.
-- Shortlists and notes.
-- Placement tracking for colleges.
+- Placement cell: create, edit, close jobs and internships (employer name, domain, skills, minimum score, graduation year, location, work mode, deadline).
+- Match engine in the worker: score each eligible job per student (domain 30%, skills 25%, performance 20%, progress 15%, eligibility and preferences 10%) and store reasons.
+- Triggers to recompute: after a test, after resume or preference changes, when a job changes, and nightly.
+- "Jobs for you" page: ranked list, match percentage, "Why you match", "improve to qualify" hints.
+- Job search and filters: keyword, domain, type, location, work mode, deadline, minimum match.
+- Save a job.
+- Apply flow: choose resume, optional note, PDF copy saved, one application per job, withdraw.
+- "My applications" page with status tracking.
+- Placement cell applicants page with resume, score, and match percentage; status updates; mark placed.
+- College placement overview.
 
 **Security tasks**
-- Enforce resume visibility in the database query itself.
-- Rate limit resume search and downloads; alert on unusual download volume.
-- Log every resume view and download.
+- Eligibility and ownership enforced on the server for every apply, withdraw, and status change.
+- Only the student's own college staff can see applications and scores.
+- Exclude personal traits from the match engine; add a test that proves it.
+- Rate limit search and apply endpoints.
 
 **Exit criteria**
-- A company finds a visible resume, shortlists the student, and the student can apply to its opening.
-- A private resume never appears in search or direct access.
+- A student sees ranked jobs with explanations, applies, and tracks the status changed by the placement cell.
+- A student cannot apply to a job they are not eligible for, and cannot see another college's data.
+- Match scores change after a new test result.
 
-### Phase 5: Background Verification and Notifications (Weeks 13 to 14)
-
-**Tasks**
-- Verification request, student consent, college response, expiry job.
-- In-app notifications and email delivery with retries.
-- Notification preferences.
-
-**Security tasks**
-- Only the student's own college can see the request; only consented fields are returned.
-- Full audit trail for every status change.
-
-**Exit criteria**
-- The full flow in `UniBridge_AppFlow.md` section 6 works, including rejection and expiry.
-
-### Phase 6: Hardening, Testing, and Launch (Weeks 15 to 16)
+### Phase 5: Notifications, Hardening, and Launch (Weeks 13 to 14)
 
 **Tasks**
+- In-app notifications and email delivery with retries (application updates, new matched jobs, approvals).
 - Complete the pre-launch checklist in `UniBridge_security.md`.
 - Run OWASP ZAP and Semgrep; fix findings.
 - Independent review of authentication and access control.
-- Load test with k6 (login, search, video URL, daily test).
+- Load test with k6 (login, jobs for you, search, apply, daily test, video URL).
 - Accessibility pass; mobile layout pass.
 - Backup and restore drill.
 - Configure Cloudflare (WAF, DDoS rules, DNSSEC, HSTS) and monitoring alerts.
@@ -177,10 +167,9 @@ flowchart LR
   P0[0 Setup] --> P1[1 Accounts]
   P1 --> P2[2 Student]
   P1 --> P3[3 College]
-  P2 --> P4[4 Hiring]
+  P2 --> P4[4 Jobs and matching]
   P3 --> P4
-  P4 --> P5[5 Verification]
-  P5 --> P6[6 Launch]
+  P4 --> P5[5 Hardening and launch]
 ```
 
 Phases 2 and 3 can run in parallel if there is more than one developer.
@@ -198,13 +187,16 @@ Phases 2 and 3 can run in parallel if there is more than one developer.
 | Risk | Early warning | Response |
 |------|---------------|----------|
 | Scope grows | New "must have" items appear mid-phase | Move them to the next release in `UniBridge_Tracker.md` |
+| Too few jobs posted | Students see empty matches | Onboard placement cells early; plan external job feeds |
+| Matching feels unfair or confusing | Students ignore scores | Keep the breakdown visible; review weights with real data |
 | Video cost or speed | Large files, slow playback | Lower limits, use a managed video service |
 | Too few questions | Daily tests repeat | Let colleges add questions; start with fewer domains |
-| Security fixes late | Many findings in Phase 6 | Run scans every phase, not only at the end |
+| Security fixes late | Many findings in Phase 5 | Run scans every phase, not only at the end |
 
 ## 7. After Launch
 
 - Weekly dependency updates and monthly access-control review.
 - Review audit logs and alerts weekly.
-- Collect feedback from one pilot college and one pilot company before wider rollout.
+- Collect feedback from one pilot college and its students before wider rollout.
+- Review the match weights with real application results.
 - Plan v1.0 and later features from `UniBridge_PRD.md` section 11.
