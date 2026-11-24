@@ -1,0 +1,25 @@
+import "server-only";
+
+function readSecret(): string {
+  const value = process.env.SESSION_SECRET;
+  if (!value || value.length < 32) {
+    // Fail closed in production, but keep local development usable.
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("SESSION_SECRET must be at least 32 characters.");
+    }
+    return "unibridge-development-only-session-secret-change-me";
+  }
+  return value;
+}
+
+const isProd = process.env.NODE_ENV === "production";
+
+export const env = {
+  isProd,
+  appUrl: (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, ""),
+  sessionSecret: readSecret(),
+  mailTransport: process.env.MAIL_TRANSPORT ?? "console",
+  mailFrom: process.env.MAIL_FROM ?? "UniBridge <no-reply@unibridge.local>",
+  /** Development-only: surfaces email links in the UI instead of sending mail. */
+  devLinkPreview: !isProd && process.env.DEV_LINK_PREVIEW !== "false",
+} as const;

@@ -17,8 +17,8 @@
 
 | Phase | Name | Status | Planned | Actual |
 |-------|------|--------|---------|--------|
-| 0 | Setup and foundations | Not started | Week 1 | |
-| 1 | Accounts and security core | Not started | Weeks 2-3 | |
+| 0 | Setup and foundations | In progress | Week 1 | |
+| 1 | Accounts and security core | In progress | Weeks 2-3 | |
 | 2 | Student features | Not started | Weeks 4-6 | |
 | 3 | College features | Not started | Weeks 7-9 | |
 | 4 | Jobs, matching, and applying | Not started | Weeks 10-12 | |
@@ -27,36 +27,36 @@
 ## 2. Task Checklist
 
 ### Phase 0: Setup and Foundations
-- [ ] Repository and folder layout
-- [ ] TypeScript, ESLint, Prettier, commit hooks
-- [ ] PostgreSQL, Redis, Prisma, first migration
-- [ ] Express app: health check, logging, error handler
-- [ ] Next.js app: base layout and design tokens
+- [x] Repository and folder layout (single Next.js app; API routes under `/api/v1`)
+- [~] TypeScript strict mode on; ESLint/Prettier and commit hooks still to add
+- [x] Prisma + PostgreSQL 17 schema and first migration (`prisma/migrations/*_init`); Redis still pending
+- [ ] Express app: health check, logging, error handler (not used; route handlers instead)
+- [x] Next.js app: base layout, design tokens from `UniBridge_UI_Design.pptx`, auth screens
 - [ ] GitHub Actions: lint, type-check, test, audit
-- [ ] `.env.example`, secret scanning, Dependabot
-- [ ] Helmet, CORS allow-list, body size limit, request ID
+- [x] `.env.example`, `.env` ignored; secret scanning and Dependabot still to add
+- [x] Security headers, CSP with nonce, body size limit, origin allow-list (Next middleware + route helpers)
 
 ### Phase 1: Accounts and Security Core
-- [ ] Core tables and migrations
-- [ ] Student registration
-- [ ] College registration
-- [ ] Email verification
-- [ ] College ID issued on approval
-- [ ] Registration forms with full details per role
-- [ ] Login page: College ID + member ID + password
-- [ ] Generic login errors and per-college rate limit
-- [ ] Login, logout, Redis sessions
-- [ ] CSRF protection
-- [ ] Password reset
-- [ ] Password strength and breached-password check
-- [ ] Role middleware and ownership checks
+- [x] Core tables and migrations (`users`, `colleges`, `college_staff`, `students`, `sessions`, `email_tokens`, `rate_limits`, `audit_logs`)
+- [x] Student registration
+- [x] College registration
+- [x] Email verification (hashed single-use token, 30-minute expiry)
+- [x] College ID issued on approval (registration stores no code; approved seed college has one)
+- [x] Registration forms with full details per role
+- [x] Login page: College ID + member ID + password
+- [x] Generic login errors and per-college rate limit
+- [x] Login, logout, server-side sessions (hashed token, rotation, idle/absolute timeout)
+- [x] CSRF protection (double-submit + origin check)
+- [x] Password reset
+- [x] Password strength and breached-password check
+- [~] Role checks in session context; middleware ownership checks per module still to add
 - [ ] Internal back-office: approve colleges
-- [ ] College approves students
+- [~] Student approval flag exists; college approval UI pending
 - [ ] Student ID list upload (CSV)
 - [ ] MFA (TOTP) for college accounts
-- [ ] Login rate limits and lockout
-- [ ] Audit log for sensitive actions
-- [ ] Role dashboards (shells)
+- [x] Login rate limits and lockout
+- [x] Audit log for sensitive actions
+- [x] Role dashboards (shells)
 - [ ] Access-control tests for all routes so far
 
 ### Phase 2: Student Features
