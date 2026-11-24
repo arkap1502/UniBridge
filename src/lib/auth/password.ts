@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 
 import { hash, verify } from "@node-rs/argon2";
 
+import { PASSWORD_RULES } from "@/lib/validation/auth";
+
 // @node-rs/argon2 defaults to Argon2id. OWASP baseline: 19 MiB memory, 2 passes, 1 lane.
 // The algorithm is not passed explicitly because the package exports a const enum,
 // which cannot be referenced with isolatedModules enabled.
@@ -72,8 +74,8 @@ export type PasswordCheck = { ok: true } | { ok: false; message: string };
 
 /** Local policy check. Server-side only; never trust the client copy. */
 export function checkPasswordPolicy(password: string, context: PasswordContext = {}): PasswordCheck {
-  if (password.length < 10) {
-    return { ok: false, message: "Use at least 10 characters." };
+  if (password.length < PASSWORD_RULES.minLength) {
+    return { ok: false, message: `Use at least ${PASSWORD_RULES.minLength} characters.` };
   }
   if (password.length > 128) {
     return { ok: false, message: "Use 128 characters or fewer." };
@@ -88,6 +90,18 @@ export function checkPasswordPolicy(password: string, context: PasswordContext =
   const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((pattern) =>
     pattern.test(password),
   ).length;
+  // Local development: any two kinds of character are enough, and reusing your
+  // own name or ID is allowed so test accounts are quick to make.
+  if (PASSWORD_RULES.relaxed) {
+    if (classes < 2) {
+      return {
+        ok: false,
+        message: "Use at least two of: upper case, lower case, numbers, symbols.",
+      };
+    }
+    return { ok: true };
+  }
+
   if (classes < 3 && password.length < 16) {
     return {
       ok: false,
@@ -114,6 +128,9 @@ export function checkPasswordPolicy(password: string, context: PasswordContext =
  * the SHA-1 hash leave the server. Availability failures do not block sign-up.
  */
 export async function isBreachedPassword(password: string): Promise<boolean> {
+  // Local development skips the network round-trip; production always checks.
+  if (PASSWORD_RULES.relaxed) return false;
+
   const digest = createHash("sha1").update(password, "utf8").digest("hex").toUpperCase();
   const prefix = digest.slice(0, 5);
   const suffix = digest.slice(5);

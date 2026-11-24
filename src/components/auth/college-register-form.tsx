@@ -8,7 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PasswordField, SelectField, TextField } from "@/components/ui/field";
 import { RequestError, postJson } from "@/lib/client/api";
-import { COLLEGE_TYPES } from "@/lib/validation/auth";
+import { COLLEGE_TYPES, PASSWORD_HINT } from "@/lib/validation/auth";
 
 type Values = {
   collegeName: string;
@@ -333,7 +333,7 @@ export function CollegeRegisterForm() {
             onChange={(event) => update("password", event.target.value)}
             autoComplete="new-password"
             error={errors.password}
-            hint="10+ characters. Mix letters, numbers and a symbol."
+            hint={PASSWORD_HINT}
             required
           />
           <PasswordField

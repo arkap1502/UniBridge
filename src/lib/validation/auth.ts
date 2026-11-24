@@ -47,9 +47,23 @@ const memberId = z
   .max(32, "Keep your ID under 32 characters.")
   .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/, "Use letters, numbers, dots, dashes or slashes.");
 
+/**
+ * Local development relaxes the password rules so test accounts are quick to
+ * create while the app is being built. Production keeps the policy in
+ * security.md: 10+ characters, checked against common and breached lists.
+ */
+export const PASSWORD_RULES = {
+  relaxed: process.env.NODE_ENV !== "production",
+  minLength: process.env.NODE_ENV !== "production" ? 8 : 10,
+} as const;
+
+export const PASSWORD_HINT = PASSWORD_RULES.relaxed
+  ? "8+ characters, with letters plus a number or symbol."
+  : "10+ characters. Mix letters, numbers and a symbol.";
+
 const password = z
   .string()
-  .min(10, "Use at least 10 characters.")
+  .min(PASSWORD_RULES.minLength, `Use at least ${PASSWORD_RULES.minLength} characters.`)
   .max(128, "Use 128 characters or fewer.");
 
 const mobile = z

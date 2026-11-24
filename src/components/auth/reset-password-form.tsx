@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/ui/field";
 import { RequestError, postJson } from "@/lib/client/api";
+import { PASSWORD_HINT } from "@/lib/validation/auth";
 
 export function ResetPasswordForm({ token }: { token: string | null }) {
   const [values, setValues] = useState({ password: "", confirmPassword: "" });
@@ -71,7 +72,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
         onChange={(event) => setValues((current) => ({ ...current, password: event.target.value }))}
         autoComplete="new-password"
         error={errors.password}
-        hint="10+ characters. Mix letters, numbers and a symbol."
+        hint={PASSWORD_HINT}
         required
       />
       <PasswordField
