@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const isDev = process.env.NODE_ENV !== "production";
+/** Temporary: DEV_AUTH_BYPASS=true opens /dashboard without a session (dev only). */
+const authBypass = isDev && process.env.DEV_AUTH_BYPASS === "true";
 
 function buildCsp(nonce: string): string {
   return [
@@ -27,7 +29,7 @@ export function middleware(request: NextRequest) {
   const sessionCookie = isDev ? "ub.sid" : "__Host-ub.sid";
   const { pathname } = request.nextUrl;
 
-  if (pathname.startsWith("/dashboard") && !request.cookies.get(sessionCookie)) {
+  if (!authBypass && pathname.startsWith("/dashboard") && !request.cookies.get(sessionCookie)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

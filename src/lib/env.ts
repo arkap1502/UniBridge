@@ -22,4 +22,10 @@ export const env = {
   mailFrom: process.env.MAIL_FROM ?? "UniBridge <no-reply@unibridge.local>",
   /** Development-only: surfaces email links in the UI instead of sending mail. */
   devLinkPreview: !isProd && process.env.DEV_LINK_PREVIEW !== "false",
+  /**
+   * Temporary development switch: lets signed-out visitors open /dashboard so the
+   * app screens can be built without a session. Never active in production.
+   * Enable with DEV_AUTH_BYPASS=true in .env; unset or false for real auth.
+   */
+  devAuthBypass: !isProd && process.env.DEV_AUTH_BYPASS === "true",
 } as const;

@@ -162,6 +162,7 @@ Track each protection from `UniBridge_security.md`.
 | | PostgreSQL + Prisma | Strong relations; parameterised queries |
 | | Match scores computed in a worker and stored | Fast "Jobs for you" page |
 | | PDF generated with a library, not a headless browser | Avoids SSRF and heavy infrastructure |
+| 2026-11-24 | Temporary `DEV_AUTH_BYPASS` switch opens `/dashboard` without a session while dashboard screens are designed | Auth screens stay built and untouched; the flag is ignored when `NODE_ENV=production` and is disabled by removing it from `.env` |
 
 ## 5. Open Questions
 

@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 
 import { Brand } from "@/components/brand";
 import { SignOutButton } from "./sign-out-button";
-import { getAuthContext } from "@/lib/auth/session";
+import { getAuthContext, type AuthContext } from "@/lib/auth/session";
 import { cx } from "@/lib/cx";
+import { env } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
@@ -43,9 +44,44 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+/**
+ * Stand-in account used only while DEV_AUTH_BYPASS is on, so the app screens can
+ * be built without signing in. It is display data, never a real session.
+ */
+const previewContext: AuthContext = {
+  sessionId: "preview",
+  user: {
+    id: "preview",
+    email: "riya.sharma@example.edu",
+    role: "STUDENT",
+    status: "ACTIVE",
+    emailVerifiedAt: new Date(0),
+  },
+  staff: null,
+  student: {
+    rollNumber: "2024CS0147",
+    fullName: "Riya Sharma",
+    department: "Computer Science",
+    course: "B.Tech",
+    graduationYear: 2028,
+    collegeApproved: true,
+  },
+  college: {
+    id: "preview",
+    name: "Calcutta Institute of Technology",
+    code: "COL-7K2M9X",
+    status: "ACTIVE",
+    city: "Kolkata",
+  },
+  restrictedReason: null,
+};
+
 export default async function DashboardPage() {
-  const context = await getAuthContext();
-  if (!context) redirect("/login");
+  const session = await getAuthContext();
+  if (!session && !env.devAuthBypass) redirect("/login");
+
+  const preview = !session;
+  const context = session ?? previewContext;
 
   const name = context.staff?.fullName ?? context.student?.fullName ?? "there";
   const firstName = name.split(/\s+/)[0] ?? name;
@@ -68,12 +104,30 @@ export default async function DashboardPage() {
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-tint text-[12px] font-bold text-teal-deep">
               {initialsOf(name) || "UB"}
             </span>
-            <SignOutButton />
+            {preview ? (
+              <a
+                href="/login"
+                className="inline-flex h-9 items-center rounded-lg border border-line bg-white px-3 text-[13px] font-semibold text-ink transition hover:border-[#cbd5e1] hover:bg-mist"
+              >
+                Sign in
+              </a>
+            ) : (
+              <SignOutButton />
+            )}
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-10">
+        {preview ? (
+          <div className="mb-6 rounded-xl border border-amber/50 bg-amber-tint/70 px-4 py-3 text-[12.5px] leading-relaxed text-[#92400e]">
+            <strong className="font-semibold">Design preview.</strong> Sign-in and registration
+            are detached on this machine, so this page renders a sample student. Everything
+            below is placeholder data. Remove <code>DEV_AUTH_BYPASS</code> from <code>.env</code>{" "}
+            to put the login guard back.
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-[11px] font-semibold tracking-[0.14em] text-teal-deep uppercase">
