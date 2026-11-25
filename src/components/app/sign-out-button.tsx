@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { postJson } from "@/lib/client/api";
+import { cx } from "@/lib/cx";
 
-export function SignOutButton() {
+export function SignOutButton({ onDark = false }: { onDark?: boolean }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
@@ -25,9 +26,14 @@ export function SignOutButton() {
       type="button"
       onClick={signOut}
       disabled={loading}
-      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[13px] font-semibold text-ink transition hover:border-[#cbd5e1] hover:bg-mist disabled:opacity-60"
+      className={cx(
+        "inline-flex items-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold transition disabled:opacity-60",
+        onDark
+          ? "h-8 border border-white/20 text-white/70 hover:border-white/35 hover:text-white"
+          : "h-9 border border-line bg-white text-ink hover:border-[#cbd5e1] hover:bg-mist",
+      )}
     >
-      <svg viewBox="0 0 20 20" aria-hidden="true" className="h-4 w-4 text-slate-ink">
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="h-4 w-4">
         <path
           d="M12 4.5H5.5v11H12M9.5 10H17m0 0l-2.8-2.8M17 10l-2.8 2.8"
           fill="none"
