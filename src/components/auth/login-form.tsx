@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { PasswordField, TextField } from "@/components/ui/field";
 import { RequestError, postJson } from "@/lib/client/api";
 import { cx } from "@/lib/cx";
+import type { DemoCredential } from "@/lib/demo-credentials";
 
 type Role = "STUDENT" | "COLLEGE_STAFF";
 
@@ -17,7 +18,13 @@ const roles: Array<{ id: Role; label: string }> = [
   { id: "COLLEGE_STAFF", label: "College" },
 ];
 
-export function LoginForm({ notice }: { notice?: string }) {
+export function LoginForm({
+  notice,
+  demo,
+}: {
+  notice?: string;
+  demo?: { student: DemoCredential; college: DemoCredential } | null;
+}) {
   const router = useRouter();
   const [role, setRole] = useState<Role>("STUDENT");
   const [collegeId, setCollegeId] = useState("");
@@ -27,14 +34,27 @@ export function LoginForm({ notice }: { notice?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
+  const [demoNote, setDemoNote] = useState<string | null>(null);
 
   const isStudent = role === "STUDENT";
+
+  function applyDemo(credential: DemoCredential) {
+    setRole(credential.role);
+    setCollegeId(credential.collegeId);
+    setMemberId(credential.memberId);
+    setPassword(credential.password);
+    setError(null);
+    setFieldErrors({});
+    setCapsLock(false);
+    setDemoNote(`${credential.label} details filled in — press Sign in.`);
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoading(true);
     setError(null);
     setFieldErrors({});
+    setDemoNote(null);
 
     try {
       await postJson("/api/v1/auth/login", {
@@ -62,6 +82,40 @@ export function LoginForm({ notice }: { notice?: string }) {
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
       {notice ? <Alert tone="success">{notice}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
+
+      {demo ? (
+        <div className="rounded-xl border border-dashed border-teal/50 bg-teal-tint/50 px-3.5 py-3">
+          <p className="text-[11px] font-semibold tracking-[0.12em] text-teal-deep uppercase">
+            Demo accounts
+          </p>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-slate-ink">
+            Fill a sample login, then press{" "}
+            <strong className="font-semibold text-ink">Sign in</strong>. Shared password:{" "}
+            <span className="font-mono text-[11.5px] text-ink">{demo.student.password}</span>
+          </p>
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => applyDemo(demo.student)}
+              className="h-9 rounded-lg border border-line bg-white text-[13px] font-semibold text-ink transition hover:border-teal/60 hover:bg-white"
+            >
+              Demo student
+            </button>
+            <button
+              type="button"
+              onClick={() => applyDemo(demo.college)}
+              className="h-9 rounded-lg border border-line bg-white text-[13px] font-semibold text-ink transition hover:border-teal/60 hover:bg-white"
+            >
+              Demo college
+            </button>
+          </div>
+          {demoNote ? (
+            <p role="status" className="mt-2 text-[12px] font-medium text-teal-deep">
+              {demoNote}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <div
         role="tablist"

@@ -28,4 +28,10 @@ export const env = {
    * Enable with DEV_AUTH_BYPASS=true in .env; unset or false for real auth.
    */
   devAuthBypass: !isProd && process.env.DEV_AUTH_BYPASS === "true",
+  /**
+   * Development-only one-click demo accounts on the sign-in page. The demo
+   * college, student and staff records are created on demand; they never exist
+   * in production because this flag is false there.
+   */
+  demoAccounts: !isProd,
 } as const;

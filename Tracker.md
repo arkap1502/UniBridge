@@ -163,6 +163,7 @@ Track each protection from `UniBridge_security.md`.
 | | Match scores computed in a worker and stored | Fast "Jobs for you" page |
 | | PDF generated with a library, not a headless browser | Avoids SSRF and heavy infrastructure |
 | 2026-11-24 | Temporary `DEV_AUTH_BYPASS` switch opens `/dashboard` without a session while dashboard screens are designed | Auth screens stay built and untouched; the flag is ignored when `NODE_ENV=production` and is disabled by removing it from `.env`. Currently set to `false`, so the login guard is active |
+| 2026-11-25 | Development-only demo accounts (`COL-DEMO26`, student `DEMO2026`, staff `DEMO-STAFF`, shared password `Demo#Bridge26`) created on demand by `src/lib/demo.ts`, with Demo student / Demo college buttons on `/login` that fill the form before Sign in | Lets the student and college journeys be shown without registering an account; the accounts are verified and approved up front, and `env.demoAccounts` is false in production so nothing is created or shown there |
 | 2026-11-24 | Password rules relaxed in development only: 8-character minimum, any two character classes, no breached-list lookup and no name/ID reuse check | Test accounts are quick to create locally; `NODE_ENV=production` keeps the full policy (10 characters, 3 classes, breached-password check). Remove the `PASSWORD_RULES.relaxed` branches in `src/lib/validation/auth.ts` and `src/lib/auth/password.ts` before launch |
 
 ## 5. Open Questions
