@@ -1,62 +1,101 @@
-import { SidebarNav, type NavEntry } from "@/components/app/sidebar-nav";
-import { SignOutButton } from "@/components/app/sign-out-button";
+import type { IconName } from "@/components/app/icons";
+import { Icon } from "@/components/app/icons";
+import { PreviewRoleSwitch } from "@/components/app/preview-role-switch";
+import { AppNav, type NavGroup, type NavViewer } from "@/components/app/app-nav";
 import type { Viewer } from "@/lib/viewer";
+import { cx } from "@/lib/cx";
 
-/** Nav lists exactly as they appear in the deck (student and college). */
-const studentNav: readonly NavEntry[] = [
-  { label: "Dashboard", href: "/dashboard" },
-  { label: "Resume" },
-  { label: "Daily test" },
-  { label: "Progress" },
-  { label: "Learn" },
-  { label: "Library", href: "/library" },
-  { label: "Jobs", href: "/jobs", match: ["/jobs", "/applications"] },
-  { label: "Privacy" },
+const studentNav: readonly NavGroup[] = [
+  {
+    label: "Study",
+    items: [
+      { label: "Dashboard", href: "/dashboard", icon: "home" },
+      { label: "Resume", href: "/resume", icon: "resume" },
+      { label: "Daily test", href: "/daily-test", icon: "clipboard", badge: "1" },
+      { label: "Progress", href: "/progress", icon: "chart" },
+      { label: "Learn", href: "/learn", icon: "bookOpen" },
+    ],
+  },
+  {
+    label: "Campus",
+    items: [
+      { label: "Library", href: "/library", icon: "library" },
+      {
+        label: "Jobs",
+        href: "/jobs",
+        icon: "briefcase",
+        match: ["/jobs", "/applications"],
+        badge: "5",
+      },
+    ],
+  },
+  {
+    label: "Account",
+    items: [{ label: "Privacy", href: "/privacy", icon: "shield" }],
+  },
 ];
 
-const collegeNav: readonly NavEntry[] = [
-  { label: "Overview", href: "/college" },
-  { label: "Students" },
-  { label: "Analytics" },
-  { label: "Videos" },
-  { label: "Library", href: "/library" },
-  { label: "Placements" },
-  { label: "Verifications" },
-  { label: "Staff" },
+const collegeNav: readonly NavGroup[] = [
+  {
+    label: "Institution",
+    items: [
+      { label: "Overview", href: "/college", icon: "pie" },
+      { label: "Students", href: "/college/students", icon: "users" },
+      { label: "Analytics", href: "/college/analytics", icon: "chart" },
+      { label: "Videos", href: "/college/videos", icon: "video" },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      { label: "Library", href: "/library", icon: "library" },
+      { label: "Placements", href: "/college/placements", icon: "briefcase" },
+      { label: "Verifications", href: "/college/verifications", icon: "checkCircle", badge: "3" },
+      { label: "Staff", href: "/college/staff", icon: "idCard" },
+    ],
+  },
 ];
 
-export function AppShell({
-  viewer,
-  children,
-}: {
-  viewer: Viewer;
-  children: React.ReactNode;
-}) {
-  const items = viewer.isStaff ? collegeNav : studentNav;
+function roleLabel(viewer: Viewer): string {
+  if (viewer.context.staff?.designation) return viewer.context.staff.designation;
+  if (viewer.isStaff) return "College staff";
+  if (viewer.context.student) return `${viewer.context.student.course ?? "Student"} · Student`;
+  return "Student";
+}
+
+export function AppShell({ viewer, children }: { viewer: Viewer; children: React.ReactNode }) {
+  const groups = viewer.isStaff ? collegeNav : studentNav;
+  const navViewer: NavViewer = {
+    name: viewer.name,
+    initials: viewer.initials,
+    roleLabel: roleLabel(viewer),
+    collegeName: viewer.context.college?.name ?? "UniBridge",
+    collegeCode: viewer.context.college?.code ?? null,
+    isStaff: viewer.isStaff,
+  };
 
   return (
     <div className="min-h-dvh bg-mist lg:flex">
-      <aside className="flex w-full shrink-0 flex-col bg-ink px-[15px] py-[28px] lg:sticky lg:top-0 lg:h-dvh lg:w-[243px]">
-        <p className="px-[17px] text-[21.3px] font-bold tracking-tight text-white">
-          UniBridge
-        </p>
-        <div className="mt-[30px]">
-          <SidebarNav items={items} />
-        </div>
-        <div className="mt-[28px] flex items-center justify-between gap-3 px-[17px] lg:mt-auto lg:justify-start">
-          <span className="text-[12px] text-white/45">
-            {viewer.context.college?.name ?? "UniBridge"}
-          </span>
-          <SignOutButton onDark />
-        </div>
-      </aside>
+      <AppNav groups={groups} viewer={navViewer} />
 
-      <main className="min-w-0 flex-1 px-6 pt-7 pb-12 sm:px-8">
-        <div className="mx-auto w-full max-w-[943px]">
+      <main className="min-w-0 flex-1">
+        <div className="mx-auto w-full max-w-[1080px] px-5 pt-7 pb-16 sm:px-8 sm:pt-9">
           {viewer.preview ? (
-            <div className="mb-5 rounded-xl border border-amber/50 bg-amber-tint/70 px-4 py-2.5 text-[12.5px] leading-relaxed text-[#92400e]">
-              <strong className="font-semibold">Design preview.</strong> Sign-in is detached
-              on this machine, so a sample student is shown.
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber/40 bg-amber-tint/70 px-4 py-2.5">
+              <p className="text-[12px] leading-relaxed text-[#92400e]">
+                <strong className="font-semibold">Design preview.</strong> Sign-in is detached on
+                this machine, so sample data is shown.
+              </p>
+              <PreviewRoleSwitch current={viewer.isStaff ? "college" : "student"} />
+            </div>
+          ) : null}
+          {viewer.context.restrictedReason ? (
+            <div className="mb-6 rounded-xl border border-amber/40 bg-amber-tint/70 px-4 py-3 text-[12.5px] text-[#92400e]">
+              <strong className="font-semibold">Approval pending.</strong>{" "}
+              {viewer.context.restrictedReason === "COLLEGE_APPROVAL"
+                ? "Your college is still being verified."
+                : "Your college has not confirmed your enrolment yet."}{" "}
+              Some features stay locked until then.
             </div>
           ) : null}
           {children}
@@ -66,18 +105,83 @@ export function AppShell({
   );
 }
 
-export function PageHeader({ title, initials }: { title: string; initials: string }) {
+export function PageHeader({
+  eyebrow,
+  title,
+  description,
+  initials,
+  actions,
+}: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  initials?: string;
+  actions?: React.ReactNode;
+}) {
   return (
-    <header className="flex items-start justify-between gap-[24px]">
-      <h1 className="text-[26.7px] leading-[1.2] font-bold tracking-tight text-ink">
-        {title}
-      </h1>
-      <span
-        aria-hidden="true"
-        className="flex h-[53.8px] w-[53.8px] shrink-0 items-center justify-center rounded-full bg-teal text-[14.7px] font-bold text-white"
-      >
-        {initials}
-      </span>
+    <header className="flex flex-wrap items-start justify-between gap-4">
+      <div className="min-w-0">
+        {eyebrow ? (
+          <p className="mb-1.5 text-[10.5px] font-semibold tracking-[0.16em] text-teal-deep uppercase">
+            {eyebrow}
+          </p>
+        ) : null}
+        <h1 className="text-[25px] leading-[1.15] font-bold tracking-tight text-ink sm:text-[27px]">
+          {title}
+        </h1>
+        {description ? (
+          <p className="mt-1.5 max-w-[560px] text-[13px] leading-relaxed text-slate-ink">
+            {description}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex items-center gap-2.5">
+        {actions}
+        {initials ? (
+          <span
+            aria-hidden="true"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal text-[13px] font-bold text-white ring-4 ring-white"
+          >
+            {initials}
+          </span>
+        ) : null}
+      </div>
     </header>
+  );
+}
+
+/** Section heading used between stacked blocks on a long page. */
+export function SectionHeading({
+  title,
+  description,
+  action,
+  className,
+}: {
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cx("mb-3 flex items-end justify-between gap-4", className)}>
+      <div>
+        <h2 className="text-[15px] font-bold tracking-tight text-ink">{title}</h2>
+        {description ? (
+          <p className="mt-0.5 text-[12px] text-slate-ink">{description}</p>
+        ) : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** Small inline metric row, e.g. "Streak · 12 days". */
+export function MetaItem({ icon, children }: { icon: IconName; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[12px] text-slate-ink">
+      <Icon name={icon} className="h-3.5 w-3.5 text-muted" />
+      {children}
+    </span>
   );
 }

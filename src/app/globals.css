@@ -5,6 +5,7 @@
 
   --color-ink: #12203a;
   --color-ink-soft: #1b2c4b;
+  --color-night: #0a1526;
   --color-teal: #0ea5a4;
   --color-teal-deep: #0b7a75;
   --color-teal-tint: #e6f7f6;
@@ -13,15 +14,21 @@
   --color-mist: #f3f5f9;
   --color-slate-ink: #64748b;
   --color-line: #e2e8f0;
+  --color-line-soft: #eef2f7;
   --color-muted: #94a3b8;
   --color-danger: #dc2626;
   --color-danger-tint: #fef2f2;
   --color-positive: #16a34a;
+
+  --shadow-card: 0 1px 2px rgba(18, 32, 58, 0.04), 0 22px 44px -38px rgba(18, 32, 58, 0.55);
+  --shadow-lift: 0 2px 4px rgba(18, 32, 58, 0.05), 0 26px 50px -30px rgba(18, 32, 58, 0.4);
+  --shadow-rail: 0 20px 45px -30px rgba(14, 165, 164, 0.9);
 }
 
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
   }
 
   body {
@@ -40,6 +47,17 @@
   :focus-visible {
     outline: 2px solid var(--color-teal);
     outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
   }
 }
 
@@ -63,4 +81,72 @@
   border: 1px solid var(--color-line);
   background-color: #ffffff;
   box-shadow: 0 24px 60px -42px rgba(18, 32, 58, 0.5);
+}
+
+/** Default panel for every screen: soft border, quiet shadow, 16px radius. */
+@utility app-card {
+  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background-color: #ffffff;
+  box-shadow: var(--shadow-card);
+}
+
+/** Panel that reacts to hover — used for job cards, modules and drives. */
+@utility app-card-interactive {
+  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background-color: #ffffff;
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+
+  &:hover {
+    border-color: rgba(14, 165, 164, 0.45);
+    box-shadow: var(--shadow-lift);
+    transform: translateY(-2px);
+  }
+}
+
+/** Muted explanatory surface for hints, empty states and previews. */
+@utility quiet-panel {
+  border-radius: 14px;
+  border: 1px dashed rgba(148, 163, 184, 0.55);
+  background-color: rgba(255, 255, 255, 0.65);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@layer utilities {
+  .rise-in {
+    animation: rise-in 420ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+
+  .pulse-soft {
+    animation: pulse-soft 2.4s ease-in-out infinite;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }

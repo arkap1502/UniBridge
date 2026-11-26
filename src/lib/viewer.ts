@@ -1,16 +1,20 @@
 import "server-only";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { getAuthContext, type AuthContext } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 
+/** Dev-only cookie that lets the signed-out preview switch role. */
+const PREVIEW_ROLE_COOKIE = "ub.preview.role";
+
 /**
- * Stand-in account used only while DEV_AUTH_BYPASS is on, so the app screens can
- * be opened without signing in. It is display data, never a real session.
+ * Stand-in student account used only while DEV_AUTH_BYPASS is on, so the app
+ * screens can be opened without signing in. Display data, never a session.
  */
-const previewContext: AuthContext = {
+const previewStudent: AuthContext = {
   sessionId: "preview",
   user: {
     id: "preview",
@@ -28,6 +32,32 @@ const previewContext: AuthContext = {
     graduationYear: 2028,
     collegeApproved: true,
   },
+  college: {
+    id: "preview",
+    name: "Calcutta Institute of Technology",
+    code: "COL-7K2M9X",
+    status: "ACTIVE",
+    city: "Kolkata",
+  },
+  restrictedReason: null,
+};
+
+/** Matching stand-in for the college side of the design preview. */
+const previewStaff: AuthContext = {
+  sessionId: "preview",
+  user: {
+    id: "preview",
+    email: "ananya.bose@example.edu",
+    role: "PLACEMENT",
+    status: "ACTIVE",
+    emailVerifiedAt: new Date(0),
+  },
+  staff: {
+    staffId: "EMP-1042",
+    fullName: "Ananya Bose",
+    designation: "Placement Officer",
+  },
+  student: null,
   college: {
     id: "preview",
     name: "Calcutta Institute of Technology",
@@ -67,9 +97,15 @@ export function initialsOf(name: string): string {
 /** Resolves the signed-in viewer once per request, or sends them to sign in. */
 export const getViewer = cache(async (): Promise<Viewer> => {
   const session = await getAuthContext();
-  if (!session && !env.devAuthBypass) redirect("/login");
 
-  const context = session ?? previewContext;
+  let context = session;
+  if (!context && env.devAuthBypass) {
+    const store = await cookies();
+    context =
+      store.get(PREVIEW_ROLE_COOKIE)?.value === "college" ? previewStaff : previewStudent;
+  }
+  if (!context) redirect("/login");
+
   const name = context.staff?.fullName ?? context.student?.fullName ?? context.user.email;
   const firstName = name.split(/\s+/)[0] ?? name;
 
@@ -82,3 +118,17 @@ export const getViewer = cache(async (): Promise<Viewer> => {
     preview: session === null,
   };
 });
+
+/** Student-only screens: college staff are sent to their own overview. */
+export async function requireStudent(): Promise<Viewer> {
+  const viewer = await getViewer();
+  if (viewer.isStaff) redirect("/college");
+  return viewer;
+}
+
+/** College-only screens: students are sent back to their dashboard. */
+export async function requireStaff(): Promise<Viewer> {
+  const viewer = await getViewer();
+  if (!viewer.isStaff) redirect("/dashboard");
+  return viewer;
+}
