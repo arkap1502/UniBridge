@@ -21,7 +21,7 @@ export async function GET() {
 export async function PATCH(request: NextRequest) {
   try {
     await assertCsrf(request);
-    const session = await requireStudentSession();
+    const session = await requireStudentSession("write");
     const input = await readJson(request, studentProfileSchema);
     return jsonOk(await updateStudentProfile(session.userId, input));
   } catch (error) {

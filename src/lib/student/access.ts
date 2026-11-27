@@ -1,8 +1,9 @@
 import "server-only";
 
 import { getAuthContext } from "@/lib/auth/session";
+import { LIMITS, consumeRateLimit } from "@/lib/auth/rate-limit";
 import { prisma } from "@/lib/db";
-import { ApiError } from "@/lib/http";
+import { ApiError, tooManyRequests } from "@/lib/http";
 
 /** Everything a student service needs, resolved once per request. */
 export type StudentSession = {
@@ -15,14 +16,24 @@ export type StudentSession = {
   collegeApproved: boolean;
 };
 
+export type StudentLimit = "read" | "write" | "search";
+
+const LIMIT_CONFIG = {
+  read: LIMITS.studentRead,
+  write: LIMITS.studentWrite,
+  search: LIMITS.studentSearch,
+} as const;
+
 export const DEFAULT_DOMAIN = "Information Technology";
 
 /**
  * Guards every `/api/v1/student/*` route: an active, verified student whose
- * college has approved them. Ownership always comes from the session, never
- * from the request body or query string.
+ * college has approved them, under a per-student rate limit. Ownership always
+ * comes from the session, never from the request body or query string.
  */
-export async function requireStudentSession(): Promise<StudentSession> {
+export async function requireStudentSession(
+  kind: StudentLimit = "read",
+): Promise<StudentSession> {
   const context = await getAuthContext();
   if (!context) {
     throw new ApiError(401, "UNAUTHENTICATED", "Sign in to continue.");
@@ -44,6 +55,14 @@ export async function requireStudentSession(): Promise<StudentSession> {
   if (context.restrictedReason === "STUDENT_APPROVAL" || !student.collegeApproved) {
     throw new ApiError(403, "STUDENT_NOT_APPROVED", "Your college has not confirmed your enrolment yet.");
   }
+
+  const config = LIMIT_CONFIG[kind];
+  const limit = await consumeRateLimit(
+    `student:${kind}:${student.userId}`,
+    config.limit,
+    config.windowMs,
+  );
+  if (!limit.allowed) throw tooManyRequests(limit.retryAfterSeconds);
 
   return {
     userId: student.userId,

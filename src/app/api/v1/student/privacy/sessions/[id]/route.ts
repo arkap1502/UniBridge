@@ -14,7 +14,7 @@ export async function DELETE(
 ) {
   try {
     await assertCsrf(request);
-    const session = await requireStudentSession();
+    const session = await requireStudentSession("write");
     const { id } = await params;
     return jsonOk(await revokeSession(session.userId, id));
   } catch (error) {

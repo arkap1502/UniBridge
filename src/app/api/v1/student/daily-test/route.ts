@@ -21,7 +21,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     await assertCsrf(request);
-    const session = await requireStudentSession();
+    const session = await requireStudentSession("write");
     const input = await readJson(request, submitTestSchema);
     return jsonOk(await submitDailyTest(session.userId, input), 201);
   } catch (error) {

@@ -14,7 +14,7 @@ export async function POST(
 ) {
   try {
     await assertCsrf(request);
-    const session = await requireStudentSession();
+    const session = await requireStudentSession("write");
     const { id } = await params;
     return jsonOk(await toggleSavedJob(session.userId, session.collegeId, id));
   } catch (error) {

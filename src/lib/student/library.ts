@@ -106,14 +106,17 @@ export async function borrowBook(
   const due = addDays(startOfDay(), LOAN_DAYS);
 
   const issue = await prisma.$transaction(async (tx) => {
-    const book = await tx.book.findFirst({
-      where: { id: bookId, collegeId, deletedAt: null },
-      select: { id: true, title: true, author: true, availableCopies: true },
-    });
-    if (!book) {
+    // Lock the copy row first: two borrowers must not both take the last one.
+    const locked = await tx.$queryRaw<{ available_copies: number }[]>`
+      SELECT available_copies FROM books
+      WHERE id = ${bookId} AND college_id = ${collegeId} AND deleted_at IS NULL
+      FOR UPDATE
+    `;
+    const available = Number(locked[0]?.available_copies ?? 0);
+    if (locked.length === 0) {
       throw new ApiError(404, "BOOK_NOT_FOUND", "That book is not in your college catalogue.");
     }
-    if (book.availableCopies <= 0) {
+    if (available <= 0) {
       throw new ApiError(409, "OUT_OF_STOCK", "Every copy of that book is out at the moment.");
     }
 
@@ -132,16 +135,13 @@ export async function borrowBook(
       );
     }
 
-    const updated = await tx.book.updateMany({
-      where: { id: book.id, availableCopies: { gt: 0 } },
+    await tx.book.update({
+      where: { id: bookId },
       data: { availableCopies: { decrement: 1 } },
     });
-    if (updated.count === 0) {
-      throw new ApiError(409, "OUT_OF_STOCK", "Every copy of that book is out at the moment.");
-    }
 
     return tx.bookIssue.create({
-      data: { bookId: book.id, studentId, dueOn: due },
+      data: { bookId, studentId, dueOn: due },
       include: { book: { select: { id: true, title: true, author: true } } },
     });
   });
@@ -176,22 +176,26 @@ export async function returnBook(studentId: string, bookId: string): Promise<{ r
       throw new ApiError(404, "NOT_BORROWED", "You do not have that book on loan.");
     }
 
-    await tx.bookIssue.update({
-      where: { id: issue.id },
+    await tx.$queryRaw`SELECT id FROM books WHERE id = ${issue.bookId} FOR UPDATE`;
+
+    // Conditional claim: a double-click can only return the copy once.
+    const claimed = await tx.bookIssue.updateMany({
+      where: { id: issue.id, returnedAt: null },
       data: { returnedAt: new Date() },
     });
+    if (claimed.count !== 1) {
+      throw new ApiError(409, "ALREADY_RETURNED", "That book has already been returned.");
+    }
 
-    // Available copies never exceed the total held by the library.
-    const book = await tx.book.findUnique({
-      where: { id: issue.bookId },
-      select: { availableCopies: true, totalCopies: true },
-    });
+    // Recount inside the lock so the available count stays exact and capped.
+    const [book, active] = await Promise.all([
+      tx.book.findUnique({ where: { id: issue.bookId }, select: { totalCopies: true } }),
+      tx.bookIssue.count({ where: { bookId: issue.bookId, returnedAt: null } }),
+    ]);
     if (book) {
       await tx.book.update({
         where: { id: issue.bookId },
-        data: {
-          availableCopies: Math.min(book.availableCopies + 1, book.totalCopies),
-        },
+        data: { availableCopies: Math.max(0, Math.min(book.totalCopies, book.totalCopies - active)) },
       });
     }
   });

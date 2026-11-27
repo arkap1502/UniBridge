@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
@@ -111,11 +113,24 @@ export function readQuery<S extends z.ZodTypeAny>(request: NextRequest, schema: 
   return validate(schema, entries);
 }
 
+const SESSION_LIMIT_HEADERS = ["x-real-ip", "x-forwarded-for"] as const;
+
+/**
+ * Best-effort client IP for rate limits and audit rows.
+ *
+ * Only real IPv4/IPv6 values are accepted. Previously any hex-looking string
+ * was accepted, which let a caller send a different forged header per request
+ * to mint unlimited rate-limit buckets and bypass login/reset limits. Headers
+ * are still trusted only because the app is expected to sit behind a proxy; the
+ * value must additionally parse as an address.
+ */
 export function clientIp(request: NextRequest): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  const candidate = forwarded?.split(",")[0]?.trim() || request.headers.get("x-real-ip")?.trim();
-  if (!candidate) return "unknown";
-  return /^[0-9a-fA-F:.]{3,45}$/.test(candidate) ? candidate : "unknown";
+  for (const header of SESSION_LIMIT_HEADERS) {
+    const raw = request.headers.get(header);
+    const candidate = header === "x-forwarded-for" ? raw?.split(",")[0]?.trim() : raw?.trim();
+    if (candidate && isIP(candidate) !== 0) return candidate;
+  }
+  return "unknown";
 }
 
 const LOCAL_HOSTS = new Set(["localhost:3000", "127.0.0.1:3000", "localhost:3001", "127.0.0.1:3001"]);

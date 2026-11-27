@@ -59,10 +59,22 @@ const resumeExperience = z.object({
   description: optionalText(1200),
 });
 
+/** Links are shown as clickable hrefs, so only https is accepted. */
+const httpsLink = z
+  .string()
+  .trim()
+  .max(200, "Keep this under 200 characters.")
+  .refine(
+    (value) => value === "" || /^https:\/\/[^\s]+$/i.test(value),
+    "Use a full https:// link.",
+  )
+  .optional()
+  .transform((value) => (value && value.length > 0 ? value : undefined));
+
 const resumeProject = z.object({
   title: z.string().trim().min(2, "Enter a project name.").max(120),
   description: optionalText(800),
-  link: optionalText(200),
+  link: httpsLink,
 });
 
 const resumeSkill = z.object({

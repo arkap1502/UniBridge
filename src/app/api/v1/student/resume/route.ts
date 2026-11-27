@@ -21,7 +21,7 @@ export async function GET() {
 export async function PUT(request: NextRequest) {
   try {
     await assertCsrf(request);
-    const session = await requireStudentSession();
+    const session = await requireStudentSession("write");
     const input = await readJson(request, resumeSchema);
     return jsonOk(await saveResume(session.userId, input));
   } catch (error) {

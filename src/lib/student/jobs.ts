@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/auth/audit";
 import { ApiError, tooManyRequests } from "@/lib/http";
-import { consumeRateLimit } from "@/lib/auth/rate-limit";
+import { LIMITS, consumeRateLimit } from "@/lib/auth/rate-limit";
 import { addDays, daysBetween, isoDate, shortDate, startOfDay } from "@/lib/student/dates";
 
 /* -------------------------------------------------------------- matching */
@@ -215,7 +215,8 @@ function toRow(job: JobRecord, context: MatchContext, userId: string): JobDetail
     description: job.description,
     minScore: job.minScore,
     graduationYear: job.graduationYear,
-    infoUrl: job.infoUrl,
+    // Staff-entered links are only surfaced when they are plain https URLs.
+    infoUrl: job.infoUrl && /^https:\/\/[^\s]+$/i.test(job.infoUrl) ? job.infoUrl : null,
     isOpen: job.isOpen,
     match: scoreOpportunity(job, context),
   };
@@ -305,7 +306,11 @@ export async function applyToJob(
   jobId: string,
   coverNote: string | undefined,
 ): Promise<{ applicationId: string; status: string; matchScore: number }> {
-  const rate = await consumeRateLimit(`apply:student:${userId}`, 10, 60 * 60 * 1000);
+  const rate = await consumeRateLimit(
+    `apply:student:${userId}`,
+    LIMITS.applyPerStudent.limit,
+    LIMITS.applyPerStudent.windowMs,
+  );
   if (!rate.allowed) throw tooManyRequests(rate.retryAfterSeconds);
 
   const [context, job, resume] = await Promise.all([

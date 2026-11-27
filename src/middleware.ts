@@ -48,7 +48,13 @@ export function middleware(request: NextRequest) {
   response.headers.set("referrer-policy", "strict-origin-when-cross-origin");
   response.headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
   response.headers.set("cross-origin-opener-policy", "same-origin");
+  response.headers.set("cross-origin-resource-policy", "same-origin");
+  response.headers.set("x-permitted-cross-domain-policies", "none");
   response.headers.set("x-dns-prefetch-control", "off");
+  // Personal pages must not sit in a browser or shared proxy cache.
+  if (request.cookies.get(sessionCookie)) {
+    response.headers.set("cache-control", "no-store, max-age=0");
+  }
   if (!isDev) {
     response.headers.set(
       "strict-transport-security",

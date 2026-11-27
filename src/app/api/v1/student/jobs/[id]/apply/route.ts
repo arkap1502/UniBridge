@@ -15,7 +15,7 @@ export async function POST(
 ) {
   try {
     await assertCsrf(request);
-    const session = await requireStudentSession();
+    const session = await requireStudentSession("write");
     const { id } = await params;
     const input = await readJson(request, applyJobSchema);
     return jsonOk(await applyToJob(session.userId, session.collegeId, id, input.coverNote), 201);

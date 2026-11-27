@@ -8,39 +8,66 @@ export type RateLimitResult = {
   retryAfterSeconds: number;
 };
 
+type CounterRow = { count: number; window_start: Date };
+
+let lastPrune = 0;
+
+/** Removes stale counters so forged keys or heavy traffic cannot grow the table. */
+function pruneOldCounters(): void {
+  const now = Date.now();
+  if (now - lastPrune < 10 * 60 * 1000) return;
+  lastPrune = now;
+  void prisma.rateLimit
+    .deleteMany({ where: { windowStart: { lt: new Date(now - 24 * 60 * 60 * 1000) } } })
+    .catch((error: unknown) => console.error("[rate-limit] prune failed", error));
+}
+
 /**
- * Fixed-window counters stored in the database so limits survive restarts and
- * work across processes. Every attempt is counted, including successful ones.
+ * Fixed-window counters in the database.
+ *
+ * The increment is a single atomic upsert, so concurrent requests cannot lose
+ * an update and slip past the limit (the previous read-then-write could).
+ * Every attempt is counted, including successful ones.
  */
 export async function consumeRateLimit(
   key: string,
   limit: number,
   windowMs: number,
 ): Promise<RateLimitResult> {
-  const now = new Date();
+  const seconds = Math.max(1, Math.ceil(windowMs / 1000));
 
-  return prisma.$transaction(async (tx) => {
-    const row = await tx.rateLimit.findUnique({ where: { key } });
+  const rows = await prisma.$queryRaw<CounterRow[]>`
+    INSERT INTO rate_limits (key, window_start, count, updated_at)
+    VALUES (${key}, now(), 1, now())
+    ON CONFLICT (key) DO UPDATE SET
+      count = CASE
+        WHEN rate_limits.window_start <= now() - (${seconds}::int * interval '1 second')
+        THEN 1
+        ELSE rate_limits.count + 1
+      END,
+      window_start = CASE
+        WHEN rate_limits.window_start <= now() - (${seconds}::int * interval '1 second')
+        THEN now()
+        ELSE rate_limits.window_start
+      END,
+      updated_at = now()
+    RETURNING count, window_start
+  `;
 
-    if (!row || now.getTime() - row.windowStart.getTime() >= windowMs) {
-      await tx.rateLimit.upsert({
-        where: { key },
-        create: { key, windowStart: now, count: 1 },
-        update: { windowStart: now, count: 1 },
-      });
-      return { allowed: true, remaining: limit - 1, retryAfterSeconds: 0 };
-    }
+  pruneOldCounters();
 
-    const next = row.count + 1;
-    await tx.rateLimit.update({ where: { key }, data: { count: next } });
-    const resetAt = row.windowStart.getTime() + windowMs;
+  const row = rows[0];
+  if (!row) return { allowed: true, remaining: limit - 1, retryAfterSeconds: 0 };
 
-    return {
-      allowed: next <= limit,
-      remaining: Math.max(0, limit - next),
-      retryAfterSeconds: next <= limit ? 0 : Math.ceil((resetAt - now.getTime()) / 1000),
-    };
-  });
+  const count = Number(row.count);
+  const allowed = count <= limit;
+  const resetAt = new Date(row.window_start).getTime() + windowMs;
+
+  return {
+    allowed,
+    remaining: Math.max(0, limit - count),
+    retryAfterSeconds: allowed ? 0 : Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)),
+  };
 }
 
 export const LIMITS = {
@@ -51,4 +78,9 @@ export const LIMITS = {
   resetPerIp: { limit: 10, windowMs: 60 * 60 * 1000 },
   verifyPerIp: { limit: 20, windowMs: 60 * 60 * 1000 },
   lookupPerIp: { limit: 20, windowMs: 60 * 60 * 1000 },
+  /** Student API: cheap reads, writes and the heavier search/match endpoints. */
+  studentRead: { limit: 120, windowMs: 60 * 1000 },
+  studentWrite: { limit: 40, windowMs: 60 * 1000 },
+  studentSearch: { limit: 30, windowMs: 60 * 1000 },
+  applyPerStudent: { limit: 10, windowMs: 60 * 60 * 1000 },
 } as const;

@@ -213,6 +213,20 @@ export async function submitDailyTest(
   const total = questionIds.length;
 
   const streakDays = await prisma.$transaction(async (tx) => {
+    // Conditional claim first: two simultaneous submits can only score once.
+    const claimed = await tx.testAttempt.updateMany({
+      where: { id: attempt.id, submittedAt: null },
+      data: {
+        score,
+        total,
+        durationSec: input.durationSec ?? null,
+        submittedAt: new Date(),
+      },
+    });
+    if (claimed.count !== 1) {
+      throw new ApiError(409, "ALREADY_SUBMITTED", "You have already submitted today's test.");
+    }
+
     await tx.attemptAnswer.deleteMany({ where: { attemptId: attempt.id } });
     if (graded.length > 0) {
       await tx.attemptAnswer.createMany({
@@ -224,16 +238,6 @@ export async function submitDailyTest(
         })),
       });
     }
-
-    await tx.testAttempt.update({
-      where: { id: attempt.id },
-      data: {
-        score,
-        total,
-        durationSec: input.durationSec ?? null,
-        submittedAt: new Date(),
-      },
-    });
 
     // Streak: consecutive submitted-test days ending today.
     const dates = await tx.testAttempt.findMany({

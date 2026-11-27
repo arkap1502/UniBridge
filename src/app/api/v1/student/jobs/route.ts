@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await requireStudentSession();
+    const session = await requireStudentSession("search");
     const filters = readQuery(request, jobQuerySchema);
     return jsonOk(await listJobs(session.userId, session.collegeId, filters));
   } catch (error) {
