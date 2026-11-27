@@ -205,10 +205,23 @@ export const practiceStreak = Array.from({ length: 84 }, (_, index) => {
 });
 
 export const progressMilestones = [
-  { title: "7-day streak", meta: "Achieved 12 days ago", done: true },
-  { title: "Score above 80% for a week", meta: "Hit 86% on Sunday", done: true },
-  { title: "Finish the SQL track", meta: "4 of 6 topics mastered", done: false },
-  { title: "Resume ready for placements", meta: "2 suggestions left", done: false },
+  { title: "7-day streak", meta: "Achieved 12 days ago", done: true, progress: 100 },
+  { title: "Score above 80% for a week", meta: "Hit 86% on Sunday", done: true, progress: 100 },
+  { title: "Finish the SQL track", meta: "4 of 6 topics mastered", done: false, progress: 67 },
+  { title: "Resume ready for placements", meta: "2 suggestions left", done: false, progress: 33 },
+];
+
+/** Weekly practice target used by the progress page. */
+export const practiceGoalMinutes = 180;
+
+/** Daily tests, newest first — the history table on the progress page. */
+export const recentTests = [
+  { date: "Today", topic: "Operating systems", questions: 10, score: 86, change: 4 },
+  { date: "Yesterday", topic: "SQL joins", questions: 10, score: 74, change: 12 },
+  { date: "25 Nov", topic: "Data structures", questions: 10, score: 78, change: -3 },
+  { date: "24 Nov", topic: "Python basics", questions: 10, score: 91, change: 2 },
+  { date: "23 Nov", topic: "Networking", questions: 10, score: 63, change: 4 },
+  { date: "22 Nov", topic: "Normalisation", questions: 10, score: 74, change: 6 },
 ];
 
 export const learnCategories = [

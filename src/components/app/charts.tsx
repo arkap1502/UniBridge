@@ -243,15 +243,16 @@ export function ProgressRing({
 /** Compact horizontal bars, e.g. weekly practice volume or skill demand. */
 export function MiniBars({
   data,
-  max = 100,
+  max,
   tone = "teal",
 }: {
   data: ReadonlyArray<{ label: string; value: number }>;
+  /** Scale ceiling. Omit to scale to the tallest bar in `data`. */
   max?: number;
   tone?: "teal" | "amber" | "ink";
 }) {
   const fill = { teal: "bg-teal", amber: "bg-amber", ink: "bg-ink" }[tone];
-  const peak = Math.max(...data.map((row) => row.value), max);
+  const peak = Math.max(max ?? Math.max(...data.map((row) => row.value)), 1);
 
   return (
     <div className="flex h-[104px] items-end gap-2">
