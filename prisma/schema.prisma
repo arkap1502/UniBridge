@@ -52,11 +52,12 @@ model User {
   updatedAt       DateTime  @updatedAt @map("updated_at")
   deletedAt       DateTime? @map("deleted_at")
 
-  staff       CollegeStaff?
-  student     Student?
-  sessions    Session[]
-  emailTokens EmailToken[]
-  auditLogs   AuditLog[]
+  staff         CollegeStaff?
+  student       Student?
+  sessions      Session[]
+  emailTokens   EmailToken[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
 
   @@map("users")
 }
@@ -89,12 +90,25 @@ model Student {
   preferredLocation String? @map("preferred_location")
   preferredWorkMode String? @map("preferred_work_mode")
   collegeApproved  Boolean  @default(false) @map("college_approved")
+  /** Consecutive days with a submitted daily test. */
+  streakDays       Int      @default(0) @map("streak_days")
+  /** Average daily-test score over the last 30 days, 0-100. */
+  avgScore30d      Float?   @map("avg_score_30d")
   createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
 
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  college College @relation(fields: [collegeId], references: [id])
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college       College         @relation(fields: [collegeId], references: [id])
+  attempts      TestAttempt[]
+  resume        Resume?
+  applications  Application[]
+  savedJobs     SavedJob[]
+  bookIssues    BookIssue[]
+  videoProgress VideoProgress[]
+  privacy       StudentPrivacy?
 
   @@unique([collegeId, rollNumber])
+  @@index([collegeId, department, graduationYear])
   @@map("students")
 }
 
@@ -153,4 +167,373 @@ model AuditLog {
 
   @@index([action, createdAt])
   @@map("audit_logs")
+}
+
+/* ------------------------------------------------------------ daily tests */
+
+/// Question bank topic. `domain` mirrors `students.domain` ("Information Technology", ...).
+model Topic {
+  id        String   @id @default(uuid())
+  domain    String
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  questions Question[]
+
+  @@unique([domain, name])
+  @@map("topics")
+}
+
+model Question {
+  id            String   @id @default(uuid())
+  domain        String
+  topicId       String?  @map("topic_id")
+  collegeId     String?  @map("college_id")
+  body          String
+  options       Json
+  /// Never sent to the browser before the attempt is submitted.
+  correctOption String   @map("correct_option")
+  explanation   String?
+  difficulty    Int      @default(2)
+  active        Boolean  @default(true)
+  createdBy     String?  @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  topic   Topic?          @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  answers AttemptAnswer[]
+
+  @@unique([domain, body])
+  @@index([domain, topicId, active])
+  @@map("questions")
+}
+
+model TestAttempt {
+  id          String    @id @default(uuid())
+  studentId   String    @map("student_id")
+  domain      String
+  testDate    DateTime  @map("test_date") @db.Date
+  questionIds Json      @map("question_ids")
+  score       Int?
+  total       Int
+  durationSec Int?      @map("duration_sec")
+  startedAt   DateTime  @default(now()) @map("started_at")
+  submittedAt DateTime? @map("submitted_at")
+
+  student Student         @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  answers AttemptAnswer[]
+
+  @@unique([studentId, testDate])
+  @@index([studentId, testDate(sort: Desc)])
+  @@map("test_attempts")
+}
+
+model AttemptAnswer {
+  id         String  @id @default(uuid())
+  attemptId  String  @map("attempt_id")
+  questionId String  @map("question_id")
+  chosen     String?
+  isCorrect  Boolean @map("is_correct")
+
+  attempt  TestAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@map("attempt_answers")
+}
+
+/* ----------------------------------------------------------------- resume */
+
+model Resume {
+  id        String    @id @default(uuid())
+  studentId String    @unique @map("student_id")
+  headline  String?
+  summary   String?
+  template  String    @default("classic")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  student      Student             @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  education    ResumeEducation[]
+  experience   ResumeExperience[]
+  projects     ResumeProject[]
+  skills       ResumeSkill[]
+  certificates ResumeCertificate[]
+
+  @@map("resumes")
+}
+
+model ResumeEducation {
+  id          String  @id @default(uuid())
+  resumeId    String  @map("resume_id")
+  institution String
+  degree      String?
+  field       String?
+  startYear   Int?    @map("start_year")
+  endYear     Int?    @map("end_year")
+  grade       String?
+  position    Int     @default(0)
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_education")
+}
+
+model ResumeExperience {
+  id           String  @id @default(uuid())
+  resumeId     String  @map("resume_id")
+  organisation String
+  role         String?
+  startDate    String? @map("start_date")
+  endDate      String? @map("end_date")
+  description  String?
+  position     Int     @default(0)
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_experience")
+}
+
+model ResumeProject {
+  id          String  @id @default(uuid())
+  resumeId    String  @map("resume_id")
+  title       String
+  description String?
+  link        String?
+  position    Int     @default(0)
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_projects")
+}
+
+model ResumeSkill {
+  id       String  @id @default(uuid())
+  resumeId String  @map("resume_id")
+  skill    String
+  level    String?
+  position Int     @default(0)
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_skills")
+}
+
+model ResumeCertificate {
+  id       String  @id @default(uuid())
+  resumeId String  @map("resume_id")
+  title    String
+  issuer   String?
+  issuedOn String? @map("issued_on")
+  position Int     @default(0)
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_certificates")
+}
+
+/* ---------------------------------------------------------------- learning */
+
+model Course {
+  id          String   @id @default(uuid())
+  collegeId   String   @map("college_id")
+  department  String?
+  domain      String?
+  title       String
+  description String?
+  tag         String?
+  level       String?
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  videos Video[]
+
+  @@index([collegeId])
+  @@map("courses")
+}
+
+model Video {
+  id          String   @id @default(uuid())
+  courseId    String   @map("course_id")
+  title       String
+  storageKey  String   @map("storage_key")
+  mimeType    String   @default("video/mp4") @map("mime_type")
+  durationSec Int?     @map("duration_sec")
+  scanStatus  String   @default("PENDING") @map("scan_status")
+  position    Int      @default(0)
+  uploadedBy  String?  @map("uploaded_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  course   Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  progress VideoProgress[]
+
+  @@index([courseId, position])
+  @@map("videos")
+}
+
+model VideoProgress {
+  studentId      String   @map("student_id")
+  videoId        String   @map("video_id")
+  secondsWatched Int      @default(0) @map("seconds_watched")
+  completed      Boolean  @default(false)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  video   Video   @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, videoId])
+  @@map("video_progress")
+}
+
+/* ----------------------------------------------------------------- library */
+
+model BookCategory {
+  id        String @id @default(uuid())
+  collegeId String @map("college_id")
+  name      String
+
+  books Book[]
+
+  @@unique([collegeId, name])
+  @@map("book_categories")
+}
+
+model Book {
+  id              String    @id @default(uuid())
+  collegeId       String    @map("college_id")
+  categoryId      String?   @map("category_id")
+  title           String
+  author          String?
+  isbn            String?
+  publisher       String?
+  edition         String?
+  language        String?
+  shelfLocation   String?   @map("shelf_location")
+  totalCopies     Int       @map("total_copies")
+  availableCopies Int       @map("available_copies")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  category BookCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  issues   BookIssue[]
+
+  @@index([collegeId, categoryId])
+  @@map("books")
+}
+
+model BookIssue {
+  id         String    @id @default(uuid())
+  bookId     String    @map("book_id")
+  studentId  String    @map("student_id")
+  issuedAt   DateTime  @default(now()) @map("issued_at")
+  dueOn      DateTime  @map("due_on") @db.Date
+  returnedAt DateTime? @map("returned_at")
+  issuedBy   String?   @map("issued_by")
+
+  book    Book    @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  @@index([studentId, returnedAt])
+  @@index([dueOn])
+  @@map("book_issues")
+}
+
+/* ---------------------------------------------------- jobs and applications */
+
+model Opportunity {
+  id             String   @id @default(uuid())
+  collegeId      String   @map("college_id")
+  employerName   String   @map("employer_name")
+  type           String
+  title          String
+  description    String
+  domain         String?
+  requiredSkills String[] @default([]) @map("required_skills")
+  minScore       Int?     @map("min_score")
+  graduationYear Int?     @map("graduation_year")
+  location       String?
+  workMode       String?  @map("work_mode")
+  payText        String?  @map("pay_text")
+  applyBy        DateTime? @map("apply_by") @db.Date
+  infoUrl        String?  @map("info_url")
+  isOpen         Boolean  @default(true) @map("is_open")
+  postedBy       String?  @map("posted_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  applications Application[]
+  savedBy      SavedJob[]
+
+  @@index([collegeId, isOpen, domain, applyBy])
+  @@map("opportunities")
+}
+
+model SavedJob {
+  studentId     String   @map("student_id")
+  opportunityId String   @map("opportunity_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  student     Student     @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, opportunityId])
+  @@index([studentId, createdAt(sort: Desc)])
+  @@map("saved_jobs")
+}
+
+model Application {
+  id                 String    @id @default(uuid())
+  opportunityId      String    @map("opportunity_id")
+  studentId          String    @map("student_id")
+  status             String    @default("APPLIED")
+  coverNote          String?   @map("cover_note")
+  resumePdfKey       String    @map("resume_pdf_key")
+  matchScoreAtApply  Int?      @map("match_score_at_apply")
+  statusUpdatedBy    String?   @map("status_updated_by")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  student     Student     @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  @@unique([opportunityId, studentId])
+  @@index([studentId])
+  @@index([opportunityId, status])
+  @@map("applications")
+}
+
+/* ---------------------------------------------------------------- platform */
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  kind      String
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model StudentPrivacy {
+  studentId              String   @id @map("student_id")
+  shareResumeWithEmployers Boolean @default(true) @map("share_resume_with_employers")
+  showOnLeaderboard      Boolean  @default(true) @map("show_on_leaderboard")
+  allowMentorHistory     Boolean  @default(false) @map("allow_mentor_history")
+  updatedAt              DateTime @default(now()) @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  @@map("student_privacy")
 }

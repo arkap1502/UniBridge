@@ -37,26 +37,38 @@ async function csrfToken(): Promise<string> {
 
 type ErrorPayload = { error?: { code?: string; message?: string; details?: ApiFieldError[] } };
 
-export async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const token = await csrfToken();
+type RequestOptions = {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+};
+
+/** All API calls go through here: same-origin cookies, JSON and CSRF on writes. */
+async function request<T>(path: string, { method, body }: RequestOptions): Promise<T> {
+  const headers: Record<string, string> = {};
+
+  if (method !== "GET") {
+    headers["x-csrf-token"] = await csrfToken();
+  }
+  if (body !== undefined) {
+    headers["content-type"] = "application/json";
+  }
 
   let response: Response;
   try {
     response = await fetch(path, {
-      method: "POST",
+      method,
       credentials: "same-origin",
       cache: "no-store",
-      headers: {
-        "content-type": "application/json",
-        "x-csrf-token": token,
-      },
-      body: JSON.stringify(body),
+      headers,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
     throw new RequestError("We could not reach UniBridge. Check your connection.", 0, "NETWORK");
   }
 
-  const payload = (await response.json().catch(() => null)) as (ErrorPayload & { data?: T }) | null;
+  const payload = (await response.json().catch(() => null)) as
+    | (ErrorPayload & { data?: T })
+    | null;
 
   if (!response.ok) {
     const error = payload?.error;
@@ -69,4 +81,24 @@ export async function postJson<T>(path: string, body: unknown): Promise<T> {
   }
 
   return payload?.data as T;
+}
+
+export function getJson<T>(path: string): Promise<T> {
+  return request<T>(path, { method: "GET" });
+}
+
+export function postJson<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, { method: "POST", body: body ?? {} });
+}
+
+export function putJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: "PUT", body });
+}
+
+export function patchJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: "PATCH", body });
+}
+
+export function deleteJson<T>(path: string): Promise<T> {
+  return request<T>(path, { method: "DELETE" });
 }

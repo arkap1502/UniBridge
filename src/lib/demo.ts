@@ -5,6 +5,7 @@ import { hash } from "@node-rs/argon2";
 import { prisma } from "@/lib/db";
 import { DEMO_COLLEGE, DEMO_CREDENTIALS, DEMO_PASSWORD } from "@/lib/demo-credentials";
 import { env } from "@/lib/env";
+import { ensureStudentContent } from "@/lib/student/seed";
 
 const DEMO_STUDENT_EMAIL = "demo.student@unibridge.local";
 const DEMO_STAFF_EMAIL = "demo.college@unibridge.local";
@@ -81,7 +82,7 @@ async function createDemoAccounts(): Promise<boolean> {
     },
   });
 
-  await prisma.student.upsert({
+  const demoStudent = await prisma.student.upsert({
     where: {
       collegeId_rollNumber: {
         collegeId: college.id,
@@ -99,11 +100,16 @@ async function createDemoAccounts(): Promise<boolean> {
       admissionYear: now.getFullYear() - 2,
       graduationYear: now.getFullYear() + 2,
       phone: "9876500000",
+      domain: "Information Technology",
       preferredLocation: "Kolkata",
       preferredWorkMode: "HYBRID",
       collegeApproved: true,
     },
   });
+
+  // Question bank, courses, library, placements, resume and test history so the
+  // student screens and their APIs have real rows to read.
+  await ensureStudentContent({ collegeId: college.id, studentId: demoStudent.userId });
 
   const staffUser = await prisma.user.upsert({
     where: { email: DEMO_STAFF_EMAIL },
