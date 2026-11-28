@@ -97,13 +97,15 @@ model Student {
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
 
-  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  college       College         @relation(fields: [collegeId], references: [id])
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college       College           @relation(fields: [collegeId], references: [id])
   attempts      TestAttempt[]
   resume        Resume?
   applications  Application[]
   savedJobs     SavedJob[]
   bookIssues    BookIssue[]
+  reservations  BookReservation[]
+  bookRequests  BookRequest[]
   videoProgress VideoProgress[]
   privacy       StudentPrivacy?
 
@@ -414,16 +416,20 @@ model Book {
   edition         String?
   language        String?
   shelfLocation   String?   @map("shelf_location")
+  subject         String?
+  semester        Int?
   totalCopies     Int       @map("total_copies")
   availableCopies Int       @map("available_copies")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
   deletedAt       DateTime? @map("deleted_at")
 
-  category BookCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  issues   BookIssue[]
+  category     BookCategory?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  issues       BookIssue[]
+  reservations BookReservation[]
 
   @@index([collegeId, categoryId])
+  @@index([collegeId, subject, semester])
   @@map("books")
 }
 
@@ -442,6 +448,72 @@ model BookIssue {
   @@index([studentId, returnedAt])
   @@index([dueOn])
   @@map("book_issues")
+}
+
+/// A student's hold on a title that currently has no free copy.
+/// PENDING -> READY (desk has a copy) -> FULFILLED, or CANCELLED.
+model BookReservation {
+  id        String    @id @default(uuid())
+  bookId    String    @map("book_id")
+  studentId String    @map("student_id")
+  status    String    @default("PENDING")
+  note      String?
+  readyAt   DateTime? @map("ready_at")
+  closedAt  DateTime? @map("closed_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  book    Book    @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  @@index([bookId, status])
+  @@index([studentId, status])
+  @@map("book_reservations")
+}
+
+/// A student asking the library to buy a title it does not stock yet.
+model BookRequest {
+  id        String    @id @default(uuid())
+  collegeId String    @map("college_id")
+  studentId String    @map("student_id")
+  title     String
+  author    String?
+  subject   String?
+  semester  Int?
+  note      String?
+  status    String    @default("PENDING")
+  decidedBy String?   @map("decided_by")
+  decidedAt DateTime? @map("decided_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  @@index([collegeId, status, createdAt])
+  @@index([studentId, createdAt])
+  @@map("book_requests")
+}
+
+/// Digital library: notes, question papers and journals held in private storage.
+/// `storageKey` is served through a short-lived signed URL, never a public path.
+model LibraryResource {
+  id          String    @id @default(uuid())
+  collegeId   String    @map("college_id")
+  title       String
+  description String?
+  type        String    @default("NOTES")
+  subject     String?
+  semester    Int?
+  department  String?
+  storageKey  String    @map("storage_key")
+  mimeType    String    @default("application/pdf") @map("mime_type")
+  sizeBytes   Int?      @map("size_bytes")
+  downloads   Int       @default(0)
+  uploadedBy  String?   @map("uploaded_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@index([collegeId, type, subject, semester])
+  @@map("library_resources")
 }
 
 /* ---------------------------------------------------- jobs and applications */

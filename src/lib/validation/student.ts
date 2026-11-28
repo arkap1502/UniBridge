@@ -133,6 +133,26 @@ export type VideoProgressInput = z.infer<typeof videoProgressSchema>;
 export const bookQuerySchema = z.object({
   q: optionalText(80),
   category: optionalText(60),
+  subject: optionalText(60),
+  semester: z.coerce.number().int().min(1).max(10).optional(),
+  availability: z.enum(["IN_STOCK", "OUT_OF_STOCK"]).optional(),
+});
+
+export const bookRequestSchema = z.object({
+  title: z.string().trim().min(2, "Enter the title you need.").max(200),
+  author: optionalText(120),
+  subject: optionalText(60),
+  semester: z.coerce.number().int().min(1).max(10).optional(),
+  note: optionalText(300),
+});
+
+export type BookRequestInput = z.infer<typeof bookRequestSchema>;
+
+export const resourceQuerySchema = z.object({
+  q: optionalText(80),
+  type: z.enum(["NOTES", "QUESTION_PAPER", "JOURNAL", "SYLLABUS", "OTHER"]).optional(),
+  subject: optionalText(60),
+  semester: z.coerce.number().int().min(1).max(10).optional(),
 });
 
 /* --------------------------------------------------------------------- jobs */

@@ -56,8 +56,22 @@ const statusTone: Record<string, { tone: Tone; dot: string }> = {
   "In review": { tone: "blue", dot: "bg-[#1d4ed8]" },
 };
 
+/** API enums arrive as UPPER_SNAKE; screens show them as short labels. */
+const statusLabels: Record<string, string> = {
+  IN_STOCK: "In stock",
+  OUT_OF_STOCK: "Out of stock",
+  PENDING: "Pending",
+  READY: "Ready",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  NEEDS_HELP: "Needs help",
+  ON_TRACK: "On track",
+  PLACEMENT_READY: "Placement ready",
+};
+
 export function StatusPill({ status, className }: { status: string; className?: string }) {
-  const entry = statusTone[status] ?? { tone: "grey" as Tone, dot: "bg-slate-ink" };
+  const label = statusLabels[status] ?? status;
+  const entry = statusTone[label] ?? { tone: "grey" as Tone, dot: "bg-slate-ink" };
   return (
     <span
       className={cx(
@@ -67,7 +81,7 @@ export function StatusPill({ status, className }: { status: string; className?: 
       )}
     >
       <span className={cx("h-1.5 w-1.5 rounded-full", entry.dot)} aria-hidden="true" />
-      {status}
+      {label}
     </span>
   );
 }

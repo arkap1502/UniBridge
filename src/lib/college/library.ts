@@ -27,6 +27,8 @@ export type CollegeBookRow = {
   isbn: string | null;
   category: string | null;
   shelfLocation: string | null;
+  subject: string | null;
+  semester: number | null;
   totalCopies: number;
   availableCopies: number;
   status: "IN_STOCK" | "OUT_OF_STOCK";
@@ -64,7 +66,14 @@ export async function getLibraryStats(collegeId: string): Promise<LibraryStats> 
 
 export async function listCollegeBooks(
   collegeId: string,
-  filters: { q?: string; category?: string; stock?: "IN_STOCK" | "OUT_OF_STOCK"; page?: number },
+  filters: {
+    q?: string;
+    category?: string;
+    stock?: "IN_STOCK" | "OUT_OF_STOCK";
+    subject?: string;
+    semester?: number;
+    page?: number;
+  },
 ): Promise<{
   rows: CollegeBookRow[];
   total: number;
@@ -85,6 +94,8 @@ export async function listCollegeBooks(
     ];
   }
   if (filters.category) where.category = { name: filters.category };
+  if (filters.subject) where.subject = { equals: filters.subject, mode: "insensitive" };
+  if (filters.semester) where.semester = filters.semester;
   if (filters.stock === "OUT_OF_STOCK") where.availableCopies = 0;
   if (filters.stock === "IN_STOCK") where.availableCopies = { gt: 0 };
 
@@ -113,6 +124,8 @@ export async function listCollegeBooks(
       isbn: book.isbn,
       category: book.category?.name ?? null,
       shelfLocation: book.shelfLocation,
+      subject: book.subject,
+      semester: book.semester,
       totalCopies: book.totalCopies,
       availableCopies: book.availableCopies,
       status: statusOf(book.availableCopies),
@@ -154,6 +167,8 @@ export async function createCollegeBook(
       edition: input.edition ?? null,
       language: input.language ?? null,
       shelfLocation: input.shelfLocation ?? null,
+      subject: input.subject ?? null,
+      semester: input.semester ?? null,
       totalCopies: input.totalCopies,
       availableCopies: input.totalCopies,
     },
@@ -174,6 +189,8 @@ export async function createCollegeBook(
     isbn: book.isbn,
     category: book.category?.name ?? null,
     shelfLocation: book.shelfLocation,
+    subject: book.subject,
+    semester: book.semester,
     totalCopies: book.totalCopies,
     availableCopies: book.availableCopies,
     status: statusOf(book.availableCopies),
@@ -212,6 +229,8 @@ export async function updateCollegeBook(
       ...(input.edition !== undefined ? { edition: input.edition } : {}),
       ...(input.language !== undefined ? { language: input.language } : {}),
       ...(input.shelfLocation !== undefined ? { shelfLocation: input.shelfLocation } : {}),
+      ...(input.subject !== undefined ? { subject: input.subject } : {}),
+      ...(input.semester !== undefined ? { semester: input.semester } : {}),
       ...(input.category !== undefined
         ? { categoryId: await categoryIdFor(collegeId, input.category) }
         : {}),
@@ -235,6 +254,8 @@ export async function updateCollegeBook(
     isbn: updated.isbn,
     category: updated.category?.name ?? null,
     shelfLocation: updated.shelfLocation,
+    subject: updated.subject,
+    semester: updated.semester,
     totalCopies: updated.totalCopies,
     availableCopies: updated.availableCopies,
     status: statusOf(updated.availableCopies),
@@ -436,3 +457,4 @@ export async function returnIssuedBook(
 
   return { returned: true };
 }
+
