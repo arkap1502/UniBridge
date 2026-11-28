@@ -2,7 +2,6 @@ import "server-only";
 
 import { getAuthContext } from "@/lib/auth/session";
 import { LIMITS, consumeRateLimit } from "@/lib/auth/rate-limit";
-import { prisma } from "@/lib/db";
 import { ApiError, tooManyRequests } from "@/lib/http";
 
 /** Everything a student service needs, resolved once per request. */
@@ -30,6 +29,9 @@ export const DEFAULT_DOMAIN = "Information Technology";
  * Guards every `/api/v1/student/*` route: an active, verified student whose
  * college has approved them, under a per-student rate limit. Ownership always
  * comes from the session, never from the request body or query string.
+ *
+ * The session context is loaded once per request (see `getAuthContext`), so
+ * this adds no query of its own.
  */
 export async function requireStudentSession(
   kind: StudentLimit = "read",
@@ -42,11 +44,8 @@ export async function requireStudentSession(
     throw new ApiError(403, "STUDENT_ONLY", "This is a student-only area.");
   }
 
-  const student = await prisma.student.findUnique({
-    where: { userId: context.user.id },
-    include: { college: true },
-  });
-  if (!student) {
+  const { student, college } = context;
+  if (!student || !college) {
     throw new ApiError(403, "STUDENT_PROFILE_MISSING", "Finish your student profile first.");
   }
   if (context.restrictedReason === "COLLEGE_APPROVAL") {
@@ -58,19 +57,19 @@ export async function requireStudentSession(
 
   const config = LIMIT_CONFIG[kind];
   const limit = await consumeRateLimit(
-    `student:${kind}:${student.userId}`,
+    `student:${kind}:${context.user.id}`,
     config.limit,
     config.windowMs,
   );
   if (!limit.allowed) throw tooManyRequests(limit.retryAfterSeconds);
 
   return {
-    userId: student.userId,
-    collegeId: student.collegeId,
+    userId: context.user.id,
+    collegeId: college.id,
     domain: student.domain ?? DEFAULT_DOMAIN,
     fullName: student.fullName,
     rollNumber: student.rollNumber,
-    collegeName: student.college.name,
+    collegeName: college.name,
     collegeApproved: student.collegeApproved,
   };
 }

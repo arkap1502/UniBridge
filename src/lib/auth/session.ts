@@ -7,6 +7,15 @@ import { randomToken, sha256 } from "@/lib/crypto";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 
+/** Only the college columns the shell and guards read, not the whole row. */
+const COLLEGE_SELECT = {
+  id: true,
+  name: true,
+  code: true,
+  status: true,
+  city: true,
+} as const;
+
 const SESSION_COOKIE = env.isProd ? "__Host-ub.sid" : "ub.sid";
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const ABSOLUTE_TIMEOUT_MS = 12 * 60 * 60 * 1000;
@@ -38,6 +47,7 @@ export type AuthContext = {
     department: string | null;
     course: string | null;
     graduationYear: number | null;
+    domain: string | null;
     collegeApproved: boolean;
   } | null;
   college: CollegeSummary | null;
@@ -107,11 +117,38 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
 
   const session = await prisma.session.findUnique({
     where: { tokenHash: sha256(token) },
-    include: {
+    select: {
+      id: true,
+      lastSeenAt: true,
+      expiresAt: true,
       user: {
-        include: {
-          staff: { include: { college: true } },
-          student: { include: { college: true } },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          status: true,
+          emailVerifiedAt: true,
+          deletedAt: true,
+          staff: {
+            select: {
+              staffId: true,
+              fullName: true,
+              designation: true,
+              college: { select: COLLEGE_SELECT },
+            },
+          },
+          student: {
+            select: {
+              rollNumber: true,
+              fullName: true,
+              department: true,
+              course: true,
+              graduationYear: true,
+              domain: true,
+              collegeApproved: true,
+              college: { select: COLLEGE_SELECT },
+            },
+          },
         },
       },
     },
@@ -157,6 +194,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
           department: user.student.department,
           course: user.student.course,
           graduationYear: user.student.graduationYear,
+          domain: user.student.domain,
           collegeApproved: user.student.collegeApproved,
         }
       : null,

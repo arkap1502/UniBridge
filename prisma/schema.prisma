@@ -430,6 +430,7 @@ model Book {
 
   @@index([collegeId, categoryId])
   @@index([collegeId, subject, semester])
+  @@index([collegeId, deletedAt])
   @@map("books")
 }
 
@@ -446,6 +447,7 @@ model BookIssue {
   student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
 
   @@index([studentId, returnedAt])
+  @@index([bookId, returnedAt])
   @@index([dueOn])
   @@map("book_issues")
 }
@@ -595,6 +597,7 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+  @@index([kind, createdAt])
   @@map("notifications")
 }
 

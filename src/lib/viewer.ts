@@ -30,6 +30,7 @@ const previewStudent: AuthContext = {
     department: "Computer Science",
     course: "B.Tech",
     graduationYear: 2028,
+    domain: "Information Technology",
     collegeApproved: true,
   },
   college: {

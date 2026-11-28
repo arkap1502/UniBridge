@@ -17,7 +17,10 @@ const ARGON2_OPTIONS = {
   outputLen: 32,
 } as const;
 
-let pending: Promise<boolean> | null = null;
+// Held on globalThis so a dev hot-reload does not re-run the seed (and the
+// argon2 hash) on the next login-page visit.
+const demoGlobal = globalThis as unknown as { ubDemoPending?: Promise<boolean> | null };
+if (!("ubDemoPending" in demoGlobal)) demoGlobal.ubDemoPending = null;
 
 /**
  * Creates the demo college, student and college-admin accounts if they are
@@ -28,13 +31,13 @@ let pending: Promise<boolean> | null = null;
 export async function ensureDemoAccounts(): Promise<boolean> {
   if (!env.demoAccounts) return false;
 
-  pending ??= createDemoAccounts().catch((error: unknown) => {
+  demoGlobal.ubDemoPending ??= createDemoAccounts().catch((error: unknown) => {
     console.error("Demo accounts could not be prepared:", error);
-    pending = null;
+    demoGlobal.ubDemoPending = null;
     return false;
   });
 
-  return pending;
+  return demoGlobal.ubDemoPending;
 }
 
 async function createDemoAccounts(): Promise<boolean> {

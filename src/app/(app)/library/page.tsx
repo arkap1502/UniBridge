@@ -24,7 +24,7 @@ import {
   Table,
 } from "@/components/app/ui";
 import { getLibraryDeskStats, listBookRequests, listReservationQueue } from "@/lib/college/library-desk";
-import { getLibraryStats, listCollegeBooks } from "@/lib/college/library";
+import { listCollegeBooks } from "@/lib/college/library";
 import {
   BORROW_LIMIT,
   borrowedBooks,
@@ -123,13 +123,14 @@ export default async function LibraryPage({ searchParams }: { searchParams: Para
   );
 
   if (viewer.isStaff) {
-    const [stats, desk, catalogue, holds, requests] = await Promise.all([
-      getLibraryStats(collegeId),
+    // listCollegeBooks already returns stats, so they are not queried twice.
+    const [desk, catalogue, holds, requests] = await Promise.all([
       getLibraryDeskStats(collegeId),
       listCollegeBooks(collegeId, { ...filters, page: 1 }),
       listReservationQueue(collegeId),
       listBookRequests(collegeId),
     ]);
+    const stats = catalogue.stats;
     const pendingRequests = requests.filter((row) => row.status === "PENDING");
 
     return (
