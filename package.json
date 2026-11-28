@@ -2,6 +2,9 @@
   "name": "unibridge",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "next dev --turbopack",
     "dev:webpack": "next dev",
@@ -9,6 +12,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "db:push": "prisma db push",
+    "db:migrate": "prisma migrate deploy",
     "db:seed": "node --env-file-if-exists=.env prisma/seed.ts",
     "postinstall": "prisma generate"
   },
