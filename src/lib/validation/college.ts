@@ -1,0 +1,178 @@
+import { z } from "zod";
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Keep this under ${max} characters.`)
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : undefined));
+
+const httpsLink = z
+  .string()
+  .trim()
+  .max(200, "Keep this under 200 characters.")
+  .refine(
+    (value) => value === "" || /^https:\/\/[^\s]+$/i.test(value),
+    "Use a full https:// link.",
+  )
+  .optional()
+  .transform((value) => (value && value.length > 0 ? value : undefined));
+
+const day = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.")
+  .optional()
+  .transform((value) => (value && value.length > 0 ? value : undefined));
+
+const page = z.coerce.number().int().min(1).max(500).optional();
+
+/* ----------------------------------------------------------------- students */
+
+export const collegeStudentQuerySchema = z.object({
+  q: optionalText(80),
+  department: optionalText(60),
+  /** Year of study, 1-6; mapped to a graduation year. */
+  year: z.coerce.number().int().min(1).max(6).optional(),
+  status: z.enum(["PENDING", "NEEDS_HELP", "ON_TRACK", "PLACEMENT_READY"]).optional(),
+  page,
+});
+
+export type CollegeStudentQuery = z.infer<typeof collegeStudentQuerySchema>;
+
+export const verificationDecisionSchema = z.object({
+  decision: z.enum(["APPROVE", "REJECT"]),
+  note: optionalText(300),
+});
+
+export type VerificationDecisionInput = z.infer<typeof verificationDecisionSchema>;
+
+/* -------------------------------------------------------------- placements */
+
+export const opportunitySchema = z.object({
+  title: z.string().trim().min(3, "Enter the role title.").max(120),
+  employerName: z.string().trim().min(2, "Enter the company name.").max(120),
+  type: z.enum(["JOB", "INTERNSHIP"]),
+  description: z
+    .string()
+    .trim()
+    .min(20, "Describe the role in at least 20 characters.")
+    .max(4000, "Keep the description under 4000 characters."),
+  domain: optionalText(80),
+  requiredSkills: z
+    .array(z.string().trim().min(1).max(40))
+    .max(15, "List at most 15 skills.")
+    .default([]),
+  minScore: z.coerce.number().int().min(0).max(100).optional(),
+  graduationYear: z.coerce.number().int().min(2000).max(2100).optional(),
+  location: optionalText(120),
+  workMode: z.enum(["ONSITE", "REMOTE", "HYBRID"]).optional(),
+  payText: optionalText(60),
+  applyBy: day,
+  infoUrl: httpsLink,
+  isOpen: z.boolean().optional(),
+});
+
+export type OpportunityInput = z.infer<typeof opportunitySchema>;
+
+export const opportunityUpdateSchema = opportunitySchema
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Change at least one field.",
+  });
+
+export type OpportunityUpdateInput = z.infer<typeof opportunityUpdateSchema>;
+
+export const applicationStatusSchema = z.object({
+  status: z.enum(["APPLIED", "SHORTLISTED", "INTERVIEW", "OFFERED", "REJECTED", "JOINED"]),
+  note: optionalText(300),
+});
+
+/* ------------------------------------------------------------------ videos */
+
+export const videoCreateSchema = z
+  .object({
+    title: z.string().trim().min(3, "Enter a title.").max(140),
+    courseId: z.string().uuid("Choose a course.").optional(),
+    courseTitle: optionalText(120),
+    department: optionalText(80),
+    domain: optionalText(80),
+    tag: optionalText(40),
+    durationSec: z.coerce.number().int().min(1).max(24 * 60 * 60).optional(),
+    storageKey: optionalText(300),
+    mimeType: optionalText(60),
+  })
+  .refine((value) => Boolean(value.courseId || value.courseTitle), {
+    message: "Choose a course or name a new one.",
+    path: ["courseId"],
+  });
+
+export type VideoCreateInput = z.infer<typeof videoCreateSchema>;
+
+export const videoUpdateSchema = z
+  .object({
+    title: z.string().trim().min(3).max(140).optional(),
+    durationSec: z.coerce.number().int().min(1).max(24 * 60 * 60).optional(),
+    position: z.coerce.number().int().min(0).max(500).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Change at least one field.",
+  });
+
+/* ----------------------------------------------------------------- library */
+
+export const collegeBookQuerySchema = z.object({
+  q: optionalText(80),
+  category: optionalText(60),
+  stock: z.enum(["IN_STOCK", "OUT_OF_STOCK"]).optional(),
+  page,
+});
+
+export const bookSchema = z.object({
+  title: z.string().trim().min(1, "Enter the title.").max(200),
+  author: optionalText(120),
+  isbn: optionalText(20),
+  publisher: optionalText(120),
+  edition: optionalText(40),
+  language: optionalText(40),
+  category: optionalText(60),
+  shelfLocation: optionalText(40),
+  totalCopies: z.coerce.number().int().min(1).max(10_000),
+});
+
+export type BookInput = z.infer<typeof bookSchema>;
+
+export const bookUpdateSchema = bookSchema
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Change at least one field.",
+  });
+
+export type BookUpdateInput = z.infer<typeof bookUpdateSchema>;
+
+export const issueBookSchema = z.object({
+  rollNumber: z.string().trim().min(1, "Enter a Student ID.").max(32),
+  days: z.coerce.number().int().min(1).max(60).optional(),
+});
+
+/* ------------------------------------------------------------------- staff */
+
+export const staffInviteSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+  fullName: z.string().trim().min(2, "Enter their name.").max(80),
+  staffId: z.string().trim().min(2, "Enter a Staff ID.").max(32),
+  designation: optionalText(80),
+  role: z.enum(["COLLEGE_ADMIN", "FACULTY", "PLACEMENT", "LIBRARIAN"]),
+});
+
+export type StaffInviteInput = z.infer<typeof staffInviteSchema>;
+
+export const staffUpdateSchema = z
+  .object({
+    role: z.enum(["COLLEGE_ADMIN", "FACULTY", "PLACEMENT", "LIBRARIAN"]).optional(),
+    designation: optionalText(80),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Change at least one field.",
+  });

@@ -83,4 +83,9 @@ export const LIMITS = {
   studentWrite: { limit: 40, windowMs: 60 * 1000 },
   studentSearch: { limit: 30, windowMs: 60 * 1000 },
   applyPerStudent: { limit: 10, windowMs: 60 * 60 * 1000 },
+  /** College API: dashboards, roster search and staff actions. */
+  collegeRead: { limit: 120, windowMs: 60 * 1000 },
+  collegeWrite: { limit: 40, windowMs: 60 * 1000 },
+  collegeSearch: { limit: 30, windowMs: 60 * 1000 },
+  staffInvite: { limit: 10, windowMs: 60 * 60 * 1000 },
 } as const;
