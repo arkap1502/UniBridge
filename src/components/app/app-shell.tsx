@@ -20,6 +20,7 @@ const studentNav: readonly NavGroup[] = [
     label: "Campus",
     items: [
       { label: "Library", href: "/library", icon: "library" },
+      { label: "Meet", href: "/meet", icon: "video" },
       {
         label: "Jobs",
         href: "/jobs",
@@ -49,6 +50,7 @@ const collegeNav: readonly NavGroup[] = [
     label: "Operations",
     items: [
       { label: "Library", href: "/library", icon: "library" },
+      { label: "Meet", href: "/meet", icon: "video" },
       { label: "Placements", href: "/college/placements", icon: "briefcase" },
       { label: "Verifications", href: "/college/verifications", icon: "checkCircle", badge: "3" },
       { label: "Staff", href: "/college/staff", icon: "idCard" },

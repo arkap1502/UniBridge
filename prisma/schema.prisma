@@ -582,6 +582,63 @@ model Application {
   @@map("applications")
 }
 
+/* ----------------------------------------------------------------- meetings */
+
+/// An instant meeting room. Media never touches the server: peers connect
+/// directly over WebRTC and only signalling rows pass through the database.
+model Meeting {
+  id        String    @id @default(uuid())
+  collegeId String    @map("college_id")
+  code      String    @unique
+  title     String
+  hostId    String    @map("host_id")
+  hostName  String    @map("host_name")
+  startedAt DateTime? @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  participants MeetingParticipant[]
+  signals      MeetingSignal[]
+
+  @@index([collegeId, createdAt])
+  @@map("meetings")
+}
+
+model MeetingParticipant {
+  id          String    @id @default(uuid())
+  meetingId   String    @map("meeting_id")
+  userId      String    @map("user_id")
+  displayName String    @map("display_name")
+  role        String    @default("GUEST")
+  joinedAt    DateTime  @default(now()) @map("joined_at")
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at")
+  leftAt      DateTime? @map("left_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@unique([meetingId, userId])
+  @@index([meetingId, lastSeenAt])
+  @@map("meeting_participants")
+}
+
+/// Peer-to-peer signalling mailbox. Clients poll by `seq`, so no WebSocket
+/// server is needed; rows are pruned after a couple of minutes.
+model MeetingSignal {
+  seq       BigInt   @id @default(autoincrement())
+  meetingId String   @map("meeting_id")
+  fromId    String   @map("from_id")
+  toId      String   @map("to_id")
+  kind      String
+  payload   Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId, toId, seq])
+  @@index([meetingId, createdAt])
+  @@map("meeting_signals")
+}
+
 /* ---------------------------------------------------------------- platform */
 
 model Notification {

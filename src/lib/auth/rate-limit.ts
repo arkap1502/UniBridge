@@ -88,4 +88,7 @@ export const LIMITS = {
   collegeWrite: { limit: 40, windowMs: 60 * 1000 },
   collegeSearch: { limit: 30, windowMs: 60 * 1000 },
   staffInvite: { limit: 10, windowMs: 60 * 60 * 1000 },
+  /** Meetings: the room polls for peers and signalling about once a second. */
+  meetingPoll: { limit: 300, windowMs: 60 * 1000 },
+  meetingWrite: { limit: 120, windowMs: 60 * 1000 },
 } as const;

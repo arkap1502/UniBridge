@@ -18,7 +18,10 @@ export class RequestError extends Error {
   }
 }
 
-async function csrfToken(): Promise<string> {
+/** One token per page load: the nonce lives 12h, so re-fetching it per call is waste. */
+let cachedToken: Promise<string> | null = null;
+
+async function fetchToken(): Promise<string> {
   const response = await fetch("/api/v1/auth/csrf", {
     method: "GET",
     credentials: "same-origin",
@@ -35,6 +38,15 @@ async function csrfToken(): Promise<string> {
   return token;
 }
 
+function csrfToken(force = false): Promise<string> {
+  if (force) cachedToken = null;
+  cachedToken ??= fetchToken().catch((error: unknown) => {
+    cachedToken = null;
+    throw error;
+  });
+  return cachedToken;
+}
+
 type ErrorPayload = { error?: { code?: string; message?: string; details?: ApiFieldError[] } };
 
 type RequestOptions = {
@@ -42,28 +54,45 @@ type RequestOptions = {
   body?: unknown;
 };
 
-/** All API calls go through here: same-origin cookies, JSON and CSRF on writes. */
-async function request<T>(path: string, { method, body }: RequestOptions): Promise<T> {
+async function send(
+  path: string,
+  { method, body }: RequestOptions,
+  serialized: string | undefined,
+): Promise<Response> {
   const headers: Record<string, string> = {};
 
   if (method !== "GET") {
     headers["x-csrf-token"] = await csrfToken();
   }
-  if (body !== undefined) {
+  if (serialized !== undefined) {
     headers["content-type"] = "application/json";
   }
 
-  let response: Response;
   try {
-    response = await fetch(path, {
+    return await fetch(path, {
       method,
       credentials: "same-origin",
       cache: "no-store",
       headers,
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(serialized !== undefined ? { body: serialized } : {}),
     });
   } catch {
     throw new RequestError("We could not reach UniBridge. Check your connection.", 0, "NETWORK");
+  }
+}
+
+/** All API calls go through here: same-origin cookies, JSON and CSRF on writes. */
+async function request<T>(path: string, { method, body }: RequestOptions): Promise<T> {
+  const serialized = body !== undefined ? JSON.stringify(body) : undefined;
+
+  let response = await send(path, { method, body }, serialized);
+
+  // A rotated secret makes the cached token stale; retry once with a fresh one.
+  if (method !== "GET" && response.status === 403) {
+    const probe = (await response.clone().json().catch(() => null)) as ErrorPayload | null;
+    if (probe?.error?.code === "CSRF_INVALID") {
+      response = await send(path, { method, body }, serialized);
+    }
   }
 
   const payload = (await response.json().catch(() => null)) as
