@@ -34,8 +34,12 @@ const POLL_MS = 1200;
 
 const ICE_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 
-const MEDIA_HINT =
-  "Your browser asks for camera and microphone permission when you press Join now. If you blocked it earlier, choose Allow from the blocked icon in the address bar, then press Join now again.";
+type PermissionSnapshot = {
+  camera: PermissionState | "unknown";
+  microphone: PermissionState | "unknown";
+  embedded: boolean;
+  host: string;
+};
 
 /** Device failures worth retrying without the failed medium. */
 function isDeviceError(cause: unknown): cause is DOMException {
@@ -229,6 +233,97 @@ function DeviceToggle({
   );
 }
 
+/** Notification bar that reports device permission and asks for it. */
+function PermissionBar({
+  state,
+  busy,
+  onAllow,
+  onRecheck,
+}: {
+  state: PermissionSnapshot;
+  busy: boolean;
+  onAllow: () => void;
+  onRecheck: () => void;
+}) {
+  const blocked = state.camera === "denied" || state.microphone === "denied";
+  const ready = !blocked && state.camera === "granted" && state.microphone === "granted";
+
+  const title = blocked
+    ? state.embedded
+      ? "Camera and microphone are blocked in this preview"
+      : "Camera and microphone are blocked"
+    : ready
+      ? "Camera and microphone are ready"
+      : "Allow camera and microphone";
+
+  const body = blocked
+    ? state.embedded
+      ? `Preview panels cannot open the camera or microphone. Open UniBridge in Chrome or Edge at ${state.host} and allow the prompt when it appears.`
+      : `This browser will not ask again. Allow it from the blocked icon in the address bar at ${state.host}, then press Check again — or open ${state.host} in Chrome or Edge, where the prompt appears normally.`
+    : ready
+      ? `This site is allowed to use them. Press Join now to enter the room with them on.`
+      : "Your browser asks for them when you press Allow access. You can also skip this and join without them.";
+
+  return (
+    <div
+      role={blocked ? "alert" : "status"}
+      className={cx(
+        "flex flex-wrap items-start gap-3 rounded-xl border px-3.5 py-3",
+        blocked
+          ? "border-[#f3d9a4] bg-amber-tint"
+          : ready
+            ? "border-teal/25 bg-teal-tint"
+            : "border-line bg-white",
+      )}
+    >
+      <span
+        className={cx(
+          "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white",
+          blocked ? "bg-[#b45309]" : "bg-teal",
+        )}
+      >
+        <Icon name={blocked ? "alert" : ready ? "check" : "video"} className="h-3.5 w-3.5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p
+          className={cx(
+            "text-[12.5px] font-semibold",
+            blocked ? "text-[#92400e]" : ready ? "text-teal-deep" : "text-ink",
+          )}
+        >
+          {title}
+        </p>
+        <p
+          className={cx(
+            "mt-0.5 text-[11.5px] leading-relaxed",
+            blocked ? "text-[#92400e]/85" : ready ? "text-teal-deep/80" : "text-slate-ink",
+          )}
+        >
+          {body}
+        </p>
+      </div>
+      {blocked ? (
+        <button
+          type="button"
+          onClick={onRecheck}
+          className="inline-flex h-8 shrink-0 items-center rounded-lg border border-line bg-white px-3 text-[11.5px] font-semibold text-ink transition hover:bg-mist"
+        >
+          Check again
+        </button>
+      ) : ready ? null : (
+        <button
+          type="button"
+          onClick={onAllow}
+          disabled={busy}
+          className="inline-flex h-8 shrink-0 items-center rounded-lg bg-teal px-3 text-[11.5px] font-semibold text-white transition hover:bg-teal-deep disabled:opacity-60"
+        >
+          {busy ? "Asking…" : "Allow access"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function MeetingRoom({
   code,
   title,
@@ -245,12 +340,8 @@ export function MeetingRoom({
   const [notice, setNotice] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [acquiring, setAcquiring] = useState<DeviceKind | null>(null);
-  const [permission, setPermission] = useState<{
-    camera: PermissionState | "unknown";
-    microphone: PermissionState | "unknown";
-    embedded: boolean;
-    host: string;
-  } | null>(null);
+  const [permission, setPermission] = useState<PermissionSnapshot | null>(null);
+  const [requesting, setRequesting] = useState(false);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
@@ -508,28 +599,58 @@ export function MeetingRoom({
   );
 
   /* Browsers know a device is blocked before we ask; surface it up front. */
-  useEffect(() => {
-    let active = true;
-
-    const read = async () => {
-      const [camera, microphone] = await Promise.all([
-        permissionState("camera"),
-        permissionState("microphone"),
-      ]);
-      if (!active) return;
-      setPermission({
-        camera,
-        microphone,
-        embedded: window.self !== window.top,
-        host: window.location.host,
-      });
+  const readPermission = useCallback(async (): Promise<PermissionSnapshot> => {
+    const [camera, microphone] = await Promise.all([
+      permissionState("camera"),
+      permissionState("microphone"),
+    ]);
+    const snapshot: PermissionSnapshot = {
+      camera,
+      microphone,
+      embedded: window.self !== window.top,
+      host: window.location.host,
     };
-
-    void read();
-    return () => {
-      active = false;
-    };
+    setPermission(snapshot);
+    return snapshot;
   }, []);
+
+  useEffect(() => {
+    void readPermission();
+  }, [readPermission]);
+
+  /** Asked from the permission bar, so the browser prompt has a user gesture. */
+  const requestAccess = useCallback(async () => {
+    if (requesting) return;
+    setRequesting(true);
+    setNotice(null);
+
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error(
+          "This browser cannot open the camera or microphone here. Open UniBridge over https or on localhost.",
+        );
+      }
+
+      const current = await readPermission();
+      if (current.camera === "denied" || current.microphone === "denied") {
+        throw new DOMException(
+          `The ${current.camera === "denied" ? "camera" : "microphone"} is blocked for this site, so the browser will not ask. Allow it in the site settings, then press Check again.`,
+          "NotAllowedError",
+        );
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      stream.getTracks().forEach((track) => track.stop());
+      await readPermission();
+    } catch (cause) {
+      const current = await readPermission();
+      if (current.camera !== "denied" && current.microphone !== "denied") {
+        setNotice(mediaErrorMessage(cause));
+      }
+    } finally {
+      setRequesting(false);
+    }
+  }, [readPermission, requesting]);
 
   /* Presence and signalling poll: one request per tick while in the room. */
   useEffect(() => {
@@ -626,11 +747,18 @@ export function MeetingRoom({
   const others = participants.filter((person) => !person.isSelf);
   const hasAudio = (localStream?.getAudioTracks().length ?? 0) > 0;
   const hasVideo = (localStream?.getVideoTracks().length ?? 0) > 0;
-  const blocked = permission?.camera === "denied" || permission?.microphone === "denied";
-
   if (phase === "lobby") {
     return (
-      <div className="app-card mx-auto max-w-[560px] p-6">
+      <div className="mx-auto max-w-[560px] space-y-3">
+        {permission ? (
+          <PermissionBar
+            state={permission}
+            busy={requesting}
+            onAllow={() => void requestAccess()}
+            onRecheck={() => void readPermission()}
+          />
+        ) : null}
+        <div className="app-card p-6">
         <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-teal">
           Ready to join?
         </p>
@@ -679,18 +807,10 @@ export function MeetingRoom({
           </button>
         </div>
 
-        {blocked && permission ? (
-          <p className="mt-4 rounded-lg border border-line bg-mist px-3 py-2 text-[11.5px] leading-relaxed text-slate-ink">
-            {permission.embedded
-              ? "Camera and microphone are blocked in this preview panel."
-              : "This browser is blocking camera and microphone for this site."}{" "}
-            Open UniBridge in Chrome or Edge at{" "}
-            <span className="font-semibold text-ink">{permission.host}</span> to use your camera and
-            microphone, or go ahead and join here without them.
-          </p>
-        ) : (
-          <p className="mt-4 text-[11.5px] leading-relaxed text-slate-ink">{MEDIA_HINT}</p>
-        )}
+        <p className="mt-4 text-[11.5px] leading-relaxed text-slate-ink">
+          Your devices stay on this device; the room only carries them between participants.
+        </p>
+        </div>
       </div>
     );
   }
