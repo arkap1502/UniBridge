@@ -18,17 +18,94 @@ type Signal = { seq: number; fromId: string; kind: string; payload: unknown };
 
 type SessionPayload = { participants: Participant[]; signals: Signal[]; cursor: number };
 
+type DeviceKind = "audio" | "video";
+
 type Peer = {
   pc: RTCPeerConnection;
   /** Candidates that arrive before the remote description is applied. */
   pending: RTCIceCandidateInit[];
+  /** One sender per medium so a device can be switched on mid-call. */
+  senders: Partial<Record<DeviceKind, RTCRtpSender>>;
 };
 
-type Phase = "starting" | "live" | "blocked" | "ended";
+type Phase = "lobby" | "live" | "ended";
 
 const POLL_MS = 1200;
 
 const ICE_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
+
+const MEDIA_HINT =
+  "Your browser asks for camera and microphone permission when you press Join now. If you blocked it earlier, choose Allow from the blocked icon in the address bar, then press Join now again.";
+
+/** Device failures worth retrying without the failed medium. */
+function isDeviceError(cause: unknown): cause is DOMException {
+  return (
+    cause instanceof DOMException &&
+    [
+      "NotAllowedError",
+      "PermissionDeniedError",
+      "SecurityError",
+      "NotFoundError",
+      "DevicesNotFoundError",
+      "NotReadableError",
+      "TrackStartError",
+      "OverconstrainedError",
+      "ConstraintNotSatisfiedError",
+    ].includes(cause.name)
+  );
+}
+
+async function permissionState(name: "camera" | "microphone"): Promise<PermissionState | "unknown"> {
+  try {
+    const descriptor = { name } as unknown as PermissionDescriptor;
+    const status = await navigator.permissions.query(descriptor);
+    return status.state;
+  } catch {
+    return "unknown";
+  }
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function initialsOf(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+/** Turns a getUserMedia failure into something a student can act on. */
+function mediaErrorMessage(cause: unknown): string {
+  if (cause instanceof RequestError) return cause.message;
+
+  if (typeof DOMException !== "undefined" && cause instanceof DOMException) {
+    switch (cause.name) {
+      case "NotAllowedError":
+      case "PermissionDeniedError":
+      case "SecurityError":
+        return "Camera and microphone access is blocked for this site. Allow it from the blocked icon in the address bar, then press Join now again — or join without them.";
+      case "NotFoundError":
+      case "DevicesNotFoundError":
+        return "No camera or microphone was found on this device. You can still join and listen to everyone.";
+      case "NotReadableError":
+      case "TrackStartError":
+        return "The camera or microphone is being used by another app. Close it, then press Join now again.";
+      case "OverconstrainedError":
+      case "ConstraintNotSatisfiedError":
+        return "This camera cannot provide the requested video quality. Try again, or join with the camera off.";
+      default:
+        return `The camera or microphone could not be opened (${cause.name}). You can still join and listen.`;
+    }
+  }
+
+  return cause instanceof Error && cause.message
+    ? cause.message
+    : "The camera or microphone could not be opened. You can still join and listen.";
+}
 
 function VideoTile({
   stream,
@@ -36,7 +113,7 @@ function VideoTile({
   muted,
   isSelf,
 }: {
-  stream: MediaStream | null;
+  stream: MediaStream;
   label: string;
   muted?: boolean;
   isSelf?: boolean;
@@ -47,7 +124,7 @@ function VideoTile({
     const element = ref.current;
     if (!element) return;
     element.srcObject = stream;
-    if (stream) void element.play().catch(() => {});
+    void element.play().catch(() => {});
     return () => {
       element.srcObject = null;
     };
@@ -65,6 +142,22 @@ function VideoTile({
       <span className="absolute bottom-2 left-2 inline-flex items-center gap-1.5 rounded-md bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">
         {label}
         {isSelf ? " (you)" : ""}
+      </span>
+    </div>
+  );
+}
+
+function PlaceholderTile({ label, note }: { label: string; note: string }) {
+  return (
+    <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-2xl bg-ink">
+      <div className="px-4 text-center">
+        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white/12 text-[13px] font-bold text-white">
+          {initialsOf(label) || "?"}
+        </span>
+        <p className="mt-2 text-[11.5px] text-white/60">{note}</p>
+      </div>
+      <span className="absolute bottom-2 left-2 inline-flex items-center gap-1.5 rounded-md bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">
+        {label}
       </span>
     </div>
   );
@@ -106,6 +199,36 @@ function ControlButton({
   );
 }
 
+function DeviceToggle({
+  label,
+  icon,
+  on,
+  onToggle,
+}: {
+  label: string;
+  icon: IconName;
+  on: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={on}
+      className={cx(
+        "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[12.5px] font-semibold transition",
+        on
+          ? "border-teal/40 bg-teal-tint text-teal-deep"
+          : "border-line bg-white text-slate-ink hover:bg-mist",
+      )}
+    >
+      <Icon name={icon} className="h-4 w-4" />
+      {label}
+      <span className="text-[11px] font-medium opacity-70">{on ? "On" : "Off"}</span>
+    </button>
+  );
+}
+
 export function MeetingRoom({
   code,
   title,
@@ -118,13 +241,23 @@ export function MeetingRoom({
   selfName: string;
 }) {
   const router = useRouter();
-  const [phase, setPhase] = useState<Phase>("starting");
-  const [error, setError] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>("lobby");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
+  const [acquiring, setAcquiring] = useState<DeviceKind | null>(null);
+  const [permission, setPermission] = useState<{
+    camera: PermissionState | "unknown";
+    microphone: PermissionState | "unknown";
+    embedded: boolean;
+    host: string;
+  } | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
+  const [wantMic, setWantMic] = useState(true);
+  const [wantCam, setWantCam] = useState(true);
   const [copied, setCopied] = useState(false);
 
   const localRef = useRef<MediaStream | null>(null);
@@ -148,11 +281,19 @@ export function MeetingRoom({
       if (existing) return existing;
 
       const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-      const peer: Peer = { pc, pending: [] };
+      const peer: Peer = { pc, pending: [], senders: {} };
       peersRef.current.set(peerId, peer);
 
+      // Always negotiate one audio and one video m-line, even for someone who
+      // joined without devices: a sender can then be given a track later
+      // without renegotiating, and the other side always has somewhere to send.
       const local = localRef.current;
-      if (local) for (const track of local.getTracks()) pc.addTrack(track, local);
+      for (const kind of ["audio", "video"] as const) {
+        const transceiver = pc.addTransceiver(kind, { direction: "sendrecv" });
+        peer.senders[kind] = transceiver.sender;
+        const track = local?.getTracks().find((item) => item.kind === kind);
+        if (track) void transceiver.sender.replaceTrack(track);
+      }
 
       pc.onicecandidate = (event) => {
         if (event.candidate) void signalPeer(peerId, "CANDIDATE", event.candidate.toJSON());
@@ -188,6 +329,7 @@ export function MeetingRoom({
 
       try {
         if (signal.kind === "OFFER") {
+          if (pc.signalingState !== "stable") return;
           await pc.setRemoteDescription(signal.payload as RTCSessionDescriptionInit);
           for (const candidate of peer.pending.splice(0)) {
             await pc.addIceCandidate(candidate).catch(() => {});
@@ -216,49 +358,82 @@ export function MeetingRoom({
     [ensurePeer, signalPeer],
   );
 
-  const start = useCallback(
-    async (withVideo: boolean) => {
-      setPhase("starting");
-      setError(null);
+  const join = useCallback(
+    async (options: { mic: boolean; cam: boolean }) => {
+      if (joining) return;
+      setJoining(true);
+      setNotice(null);
+
+      let stream: MediaStream | null = null;
+      let note: string | null = null;
 
       try {
-        if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error("This browser cannot open the camera or microphone.");
+        if (options.mic || options.cam) {
+          if (!navigator.mediaDevices?.getUserMedia) {
+            throw new Error(
+              "This browser cannot open the camera or microphone here. Open UniBridge over https or on localhost, or join without them.",
+            );
+          }
+
+          // A blocked device never prompts again and can leave the request
+          // pending forever, so answer from the known permission state.
+          const cameraDenied = permission?.camera === "denied";
+          const microphoneDenied = permission?.microphone === "denied";
+          const askMic = options.mic && !microphoneDenied;
+          const askCam = options.cam && !cameraDenied;
+          const skipped = [
+            options.cam && cameraDenied ? "camera" : null,
+            options.mic && microphoneDenied ? "microphone" : null,
+          ].filter((item): item is string => item !== null);
+
+          if (!askMic && !askCam) {
+            throw new Error(
+              `${capitalize(skipped.join(" and "))} access is blocked for this site, so the browser will not ask again. Allow it in the site settings, then press Join now — or join without them.`,
+            );
+          }
+
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: askMic, video: askCam });
+            if (skipped.length > 0) {
+              const plural = skipped.length > 1;
+              note = `The ${skipped.join(" and ")} ${plural ? "are" : "is"} blocked for this site, so you joined without ${plural ? "them" : "it"}. You can switch ${plural ? "them" : "it"} on from the call once ${plural ? "they are" : "it is"} allowed.`;
+            }
+          } catch (cause) {
+            // A missing, busy or blocked camera must not cost the microphone.
+            if (!askCam || !askMic || !isDeviceError(cause)) throw cause;
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+              note =
+                "The camera could not be opened, so you joined with the microphone only. Use the camera button in the call to switch it on.";
+            } catch {
+              throw cause;
+            }
+          }
         }
 
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true },
-          video: withVideo ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false,
-        });
+        await postJson(`/api/v1/meetings/${code}/join`);
 
         localRef.current = stream;
         setLocalStream(stream);
-        setCamOn(withVideo && stream.getVideoTracks().length > 0);
-        setMicOn(true);
-
-        await postJson(`/api/v1/meetings/${code}/join`);
+        setMicOn((stream?.getAudioTracks().length ?? 0) > 0);
+        setCamOn((stream?.getVideoTracks().length ?? 0) > 0);
+        setNotice(note);
         setPhase("live");
       } catch (cause) {
-        localRef.current?.getTracks().forEach((track) => track.stop());
-        localRef.current = null;
-        setLocalStream(null);
+        stream?.getTracks().forEach((track) => track.stop());
 
-        const denied =
-          cause instanceof DOMException &&
-          (cause.name === "NotAllowedError" || cause.name === "SecurityError");
-        setError(
-          denied
-            ? "Camera or microphone access is blocked. Allow it for this site, then try again."
-            : cause instanceof RequestError
-              ? cause.message
-              : cause instanceof Error
-                ? cause.message
-                : "Could not start the call.",
-        );
-        setPhase("blocked");
+        if (cause instanceof RequestError && (cause.status === 404 || cause.status === 403)) {
+          setPhase("ended");
+          return;
+        }
+
+        setNotice(mediaErrorMessage(cause));
+        setPhase("lobby");
+      } finally {
+        setJoining(false);
       }
     },
-    [code],
+    [code, joining, permission],
   );
 
   const hangUp = useCallback(
@@ -275,9 +450,86 @@ export function MeetingRoom({
     [code, router],
   );
 
+  /** Turns one device on inside the call, without leaving the room. */
+  const startDevice = useCallback(
+    async (kind: DeviceKind) => {
+      if (acquiring) return;
+      setAcquiring(kind);
+      setNotice(null);
+
+      const device = kind === "audio" ? "microphone" : "camera";
+
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error(
+            "This browser cannot open the camera or microphone here. Open UniBridge over https or on localhost.",
+          );
+        }
+
+        // Asking a permanently blocked device just hangs with no prompt.
+        if ((kind === "audio" ? permission?.microphone : permission?.camera) === "denied") {
+          throw new DOMException(
+            `The ${device} is blocked for this site. Allow it in the site settings, or open UniBridge in Chrome or Edge, then press this button again.`,
+            "NotAllowedError",
+          );
+        }
+
+        const obtained = await navigator.mediaDevices.getUserMedia(
+          kind === "audio" ? { audio: true } : { video: true },
+        );
+        const track = obtained.getTracks()[0];
+        if (!track) throw new Error("No device was found.");
+
+        const current = localRef.current ?? new MediaStream();
+        current.addTrack(track);
+        localRef.current = current;
+
+        for (const peer of peersRef.current.values()) {
+          void peer.senders[kind]?.replaceTrack(track);
+        }
+
+        setLocalStream(new MediaStream(current.getTracks()));
+        if (kind === "audio") setMicOn(true);
+        else setCamOn(true);
+      } catch (cause) {
+        setNotice(
+          isDeviceError(cause) &&
+            (cause.name === "NotAllowedError" ||
+              cause.name === "PermissionDeniedError" ||
+              cause.name === "SecurityError")
+            ? cause.message
+            : mediaErrorMessage(cause),
+        );
+      } finally {
+        setAcquiring(null);
+      }
+    },
+    [acquiring, permission],
+  );
+
+  /* Browsers know a device is blocked before we ask; surface it up front. */
   useEffect(() => {
-    void start(true);
-  }, [start]);
+    let active = true;
+
+    const read = async () => {
+      const [camera, microphone] = await Promise.all([
+        permissionState("camera"),
+        permissionState("microphone"),
+      ]);
+      if (!active) return;
+      setPermission({
+        camera,
+        microphone,
+        embedded: window.self !== window.top,
+        host: window.location.host,
+      });
+    };
+
+    void read();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   /* Presence and signalling poll: one request per tick while in the room. */
   useEffect(() => {
@@ -367,44 +619,93 @@ export function MeetingRoom({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError("Could not copy the link. Copy it from the address bar instead.");
+      setNotice("Could not copy the link. Copy it from the address bar instead.");
     }
   };
 
   const others = participants.filter((person) => !person.isSelf);
-  const tiles = participants.filter((person) => !person.isSelf && remoteStreams[person.userId]);
+  const hasAudio = (localStream?.getAudioTracks().length ?? 0) > 0;
+  const hasVideo = (localStream?.getVideoTracks().length ?? 0) > 0;
+  const blocked = permission?.camera === "denied" || permission?.microphone === "denied";
 
-  if (phase === "blocked" || phase === "ended") {
+  if (phase === "lobby") {
+    return (
+      <div className="app-card mx-auto max-w-[560px] p-6">
+        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-teal">
+          Ready to join?
+        </p>
+        <h2 className="mt-1 text-[16px] font-bold text-ink">{title}</h2>
+        <p className="mt-1 text-[12.5px] text-slate-ink">
+          Room {code} · you join as {selfName}
+        </p>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <DeviceToggle
+            label="Microphone"
+            icon={wantMic ? "mic" : "micOff"}
+            on={wantMic}
+            onToggle={() => setWantMic((value) => !value)}
+          />
+          <DeviceToggle
+            label="Camera"
+            icon={wantCam ? "video" : "videoOff"}
+            on={wantCam}
+            onToggle={() => setWantCam((value) => !value)}
+          />
+        </div>
+
+        {notice ? (
+          <p className="mt-3 rounded-lg border border-[#f3d9a4] bg-amber-tint px-3 py-2 text-[12px] leading-relaxed text-[#92400e]">
+            {notice}
+          </p>
+        ) : null}
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void join({ mic: wantMic, cam: wantCam })}
+            disabled={joining}
+            className="inline-flex h-9 items-center rounded-lg bg-teal px-3.5 text-[12.5px] font-semibold text-white hover:bg-teal-deep disabled:opacity-60"
+          >
+            {joining ? "Joining…" : "Join now"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void join({ mic: false, cam: false })}
+            disabled={joining}
+            className="inline-flex h-9 items-center rounded-lg border border-line bg-white px-3.5 text-[12.5px] font-semibold text-ink hover:bg-mist disabled:opacity-60"
+          >
+            Join without camera and microphone
+          </button>
+        </div>
+
+        {blocked && permission ? (
+          <p className="mt-4 rounded-lg border border-line bg-mist px-3 py-2 text-[11.5px] leading-relaxed text-slate-ink">
+            {permission.embedded
+              ? "Camera and microphone are blocked in this preview panel."
+              : "This browser is blocking camera and microphone for this site."}{" "}
+            Open UniBridge in Chrome or Edge at{" "}
+            <span className="font-semibold text-ink">{permission.host}</span> to use your camera and
+            microphone, or go ahead and join here without them.
+          </p>
+        ) : (
+          <p className="mt-4 text-[11.5px] leading-relaxed text-slate-ink">{MEDIA_HINT}</p>
+        )}
+      </div>
+    );
+  }
+
+  if (phase === "ended") {
     return (
       <div className="app-card mx-auto max-w-[520px] p-6 text-center">
         <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-amber-tint text-[#b45309]">
           <Icon name="alert" />
         </span>
-        <h2 className="mt-3 text-[16px] font-bold text-ink">
-          {phase === "ended" ? "This meeting is no longer available" : "The call could not start"}
-        </h2>
+        <h2 className="mt-3 text-[16px] font-bold text-ink">This meeting is no longer available</h2>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-ink">
-          {phase === "ended" ? "It may have ended or been removed by the host." : error}
+          It may have ended or been removed by the host.
         </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {phase === "blocked" ? (
-            <>
-              <button
-                type="button"
-                onClick={() => void start(true)}
-                className="inline-flex h-9 items-center rounded-lg bg-teal px-3.5 text-[12.5px] font-semibold text-white hover:bg-teal-deep"
-              >
-                Try again
-              </button>
-              <button
-                type="button"
-                onClick={() => void start(false)}
-                className="inline-flex h-9 items-center rounded-lg border border-line bg-white px-3.5 text-[12.5px] font-semibold text-ink hover:bg-mist"
-              >
-                Join without camera
-              </button>
-            </>
-          ) : null}
+        <div className="mt-4 flex justify-center">
           <button
             type="button"
             onClick={() => router.push("/meet")}
@@ -439,23 +740,25 @@ export function MeetingRoom({
 
       <div className="bg-ink p-3 sm:p-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <VideoTile
-            stream={localStream}
-            label={selfName}
-            muted
-            isSelf
-          />
-          {tiles.map((person) => (
-            <VideoTile
-              key={person.userId}
-              stream={remoteStreams[person.userId] ?? null}
-              label={person.displayName}
-            />
-          ))}
+          {localStream ? (
+            <VideoTile stream={localStream} label={selfName} muted isSelf />
+          ) : (
+            <PlaceholderTile label={`${selfName} (you)`} note="You joined without camera and microphone" />
+          )}
+          {others.map((person) => {
+            const stream = remoteStreams[person.userId];
+            return stream ? (
+              <VideoTile key={person.userId} stream={stream} label={person.displayName} />
+            ) : (
+              <PlaceholderTile key={person.userId} label={person.displayName} note="Camera off" />
+            );
+          })}
         </div>
 
-        {others.length > 0 && tiles.length === 0 ? (
-          <p className="mt-3 text-center text-[11.5px] text-white/60">Connecting to the others…</p>
+        {!localStream ? (
+          <p className="mt-3 text-center text-[11.5px] text-white/60">
+            You joined without devices. Use the camera and microphone buttons to switch them on.
+          </p>
         ) : null}
 
         {others.length === 0 ? (
@@ -467,19 +770,32 @@ export function MeetingRoom({
           </div>
         ) : null}
 
+        {notice ? (
+          <p className="mt-3 rounded-lg bg-white/10 px-3 py-2 text-center text-[11.5px] text-white/80">
+            {notice}
+          </p>
+        ) : null}
+
         <div className="mt-4 flex items-center justify-center gap-2.5">
           <ControlButton
-            label={micOn ? "Mute microphone" : "Unmute microphone"}
-            icon={micOn ? "mic" : "micOff"}
-            active={micOn}
-            onClick={toggleMic}
+            label={!hasAudio ? "Turn microphone on" : micOn ? "Mute microphone" : "Unmute microphone"}
+            icon={hasAudio && micOn ? "mic" : "micOff"}
+            active={hasAudio && micOn}
+            onClick={() => {
+              if (hasAudio) toggleMic();
+              else void startDevice("audio");
+            }}
+            disabled={acquiring !== null}
           />
           <ControlButton
-            label={camOn ? "Turn camera off" : "Turn camera on"}
-            icon={camOn ? "video" : "videoOff"}
-            active={camOn}
-            onClick={toggleCam}
-            disabled={!localStream?.getVideoTracks().length}
+            label={!hasVideo ? "Turn camera on" : camOn ? "Turn camera off" : "Turn camera on"}
+            icon={hasVideo && camOn ? "video" : "videoOff"}
+            active={hasVideo && camOn}
+            onClick={() => {
+              if (hasVideo) toggleCam();
+              else void startDevice("video");
+            }}
+            disabled={acquiring !== null}
           />
           <ControlButton label="Leave meeting" icon="logout" onClick={() => hangUp(true)} danger />
         </div>
