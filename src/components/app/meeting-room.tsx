@@ -69,6 +69,14 @@ async function permissionState(name: "camera" | "microphone"): Promise<Permissio
   }
 }
 
+/** The room is gone or was ended by its host. */
+function isEndedError(cause: unknown): boolean {
+  return (
+    cause instanceof RequestError &&
+    (cause.status === 404 || cause.status === 403 || cause.code === "MEETING_ENDED")
+  );
+}
+
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -513,7 +521,7 @@ export function MeetingRoom({
       } catch (cause) {
         stream?.getTracks().forEach((track) => track.stop());
 
-        if (cause instanceof RequestError && (cause.status === 404 || cause.status === 403)) {
+        if (isEndedError(cause)) {
           setPhase("ended");
           return;
         }
@@ -689,7 +697,7 @@ export function MeetingRoom({
 
         for (const signal of data.signals) await applySignal(signal);
       } catch (cause) {
-        if (cause instanceof RequestError && (cause.status === 404 || cause.status === 403)) {
+        if (isEndedError(cause)) {
           setPhase("ended");
           return;
         }

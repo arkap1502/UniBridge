@@ -52,6 +52,7 @@ const statusTone: Record<string, { tone: Tone; dot: string }> = {
   "Needs help": { tone: "amber", dot: "bg-amber" },
   Published: { tone: "green", dot: "bg-positive" },
   Draft: { tone: "grey", dot: "bg-slate-ink" },
+  Ended: { tone: "red", dot: "bg-danger" },
   Verified: { tone: "green", dot: "bg-positive" },
   "In review": { tone: "blue", dot: "bg-[#1d4ed8]" },
 };

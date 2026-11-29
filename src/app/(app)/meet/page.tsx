@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { PageHeader, SectionHeading } from "@/components/app/app-shell";
+import { EndMeetingButton } from "@/components/app/end-meeting-button";
 import { Icon } from "@/components/app/icons";
 import { JoinByCodeForm, NewMeetingForm } from "@/components/app/meeting-launcher";
 import { Badge, EmptyState, Panel, StatusPill } from "@/components/app/ui";
@@ -79,8 +80,19 @@ export default async function MeetPage() {
                       {meeting.participants > 0 ? (
                         <Badge tone="grey">{meeting.participants} live</Badge>
                       ) : null}
-                      <StatusPill status={meeting.status === "LIVE" ? "Active" : "Draft"} />
+                      <StatusPill
+                        status={
+                          meeting.status === "LIVE"
+                            ? "Active"
+                            : meeting.status === "ENDED"
+                              ? "Ended"
+                              : "Draft"
+                        }
+                      />
                     </div>
+                    {meeting.status !== "ENDED" && (meeting.isHost || viewer.isStaff) ? (
+                      <EndMeetingButton code={meeting.code} title={meeting.title} />
+                    ) : null}
                     <Link
                       href={`/meet/${meeting.code}`}
                       className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-ink px-2.5 text-[11.5px] font-semibold text-white transition hover:bg-ink-soft"

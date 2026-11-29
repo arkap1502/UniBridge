@@ -206,6 +206,9 @@ export async function pollRoom(
   since: number,
 ): Promise<{ participants: RoomParticipant[]; signals: SignalRow[]; cursor: number }> {
   const meeting = await loadMeetingByCode(code.toLowerCase(), session.collegeId);
+  if (meeting.endedAt) {
+    throw new ApiError(409, "MEETING_ENDED", "This meeting was ended.");
+  }
 
   await prisma.meetingParticipant.updateMany({
     where: { meetingId: meeting.id, userId: session.userId, leftAt: null },
@@ -261,6 +264,33 @@ export async function leaveRoom(code: string, session: MeetingSession) {
     data: { leftAt: new Date() },
   });
   return { left: true };
+}
+
+/** The host (or staff) hangs the room up for everyone. */
+export async function endRoom(code: string, session: MeetingSession) {
+  const meeting = await loadMeetingByCode(code.toLowerCase(), session.collegeId);
+  if (meeting.hostId !== session.userId && !session.isStaff) {
+    throw new ApiError(403, "NOT_HOST", "Only the host or a staff member can end this room.");
+  }
+
+  if (!meeting.endedAt) {
+    await prisma.meeting.update({
+      where: { id: meeting.id },
+      data: { endedAt: new Date() },
+    });
+    await prisma.meetingParticipant.updateMany({
+      where: { meetingId: meeting.id, leftAt: null },
+      data: { leftAt: new Date() },
+    });
+    await recordAudit({
+      action: "meeting.ended",
+      outcome: "SUCCESS",
+      actorId: session.userId,
+      target: meeting.id,
+    });
+  }
+
+  return { ended: true };
 }
 
 /** Queues one WebRTC signal for a peer in the same room. */
