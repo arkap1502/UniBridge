@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     if (!limit.allowed) throw tooManyRequests(limit.retryAfterSeconds);
 
     const { code } = readQuery(request, organisationLookupSchema);
-    if (code.length !== 10) return jsonOk({ name: null });
+    if (code.length < 2) return jsonOk({ name: null });
 
     const college = await prisma.college.findFirst({
       where: { code, status: "ACTIVE" },

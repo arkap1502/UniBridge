@@ -34,11 +34,17 @@ const email = z
   .max(254, "That email address is too long.")
   .email("Enter a valid email address.");
 
+/**
+ * College IDs are issued by each college and formats vary (COL-7K2M9X,
+ * CIT/2024/014, WB-12345 …), so no pattern is enforced. The value is trimmed
+ * and upper-cased so a code matches however it is typed.
+ */
 const collegeCode = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(/^COL-[A-Z0-9]{6}$/, "Use the format COL-7K2M9X.");
+  .min(2, "Enter your College ID.")
+  .max(32, "Keep the College ID under 32 characters.");
 
 const memberId = z
   .string()
@@ -184,9 +190,5 @@ export const resetPasswordSchema = z
   });
 
 export const organisationLookupSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^COL-[A-Z0-9]{0,6}$/, "Use the format COL-7K2M9X."),
+  code: z.string().trim().toUpperCase().max(32, "Keep the College ID under 32 characters."),
 });

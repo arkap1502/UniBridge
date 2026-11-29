@@ -67,9 +67,6 @@ export function StudentRegisterForm() {
     for (const field of stepOneFields) {
       if (!values[field].trim()) nextErrors[field] = "This field is required.";
     }
-    if (values.collegeId && !/^COL-[A-Z0-9]{6}$/.test(values.collegeId)) {
-      nextErrors.collegeId = "Use the format COL-7K2M9X.";
-    }
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
@@ -188,9 +185,10 @@ export function StudentRegisterForm() {
               label="College ID"
               value={values.collegeId}
               onChange={(event) => update("collegeId", event.target.value.toUpperCase())}
-              placeholder="COL-7K2M9X"
+              placeholder="As issued by your college"
+              hint="Formats differ by college."
               error={errors.collegeId}
-              maxLength={10}
+              maxLength={32}
               spellCheck={false}
               className="[&_input]:font-mono [&_input]:tracking-[0.08em]"
               required

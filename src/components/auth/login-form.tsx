@@ -152,13 +152,13 @@ export function LoginForm({
         name="collegeId"
         value={collegeId}
         onChange={(event) => setCollegeId(event.target.value.toUpperCase())}
-        placeholder="COL-7K2M9X"
-        hint="Six characters after COL-, issued by your college."
+        placeholder="As issued by your college"
+        hint="Formats differ by college."
         error={fieldErrors.collegeId}
         autoComplete="off"
         autoCapitalize="characters"
         spellCheck={false}
-        maxLength={10}
+        maxLength={32}
         className="[&_input]:font-mono [&_input]:tracking-[0.08em]"
         required
       />
