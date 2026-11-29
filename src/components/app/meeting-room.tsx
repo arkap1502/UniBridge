@@ -149,9 +149,9 @@ function VideoTile({
 
 function PlaceholderTile({ label, note }: { label: string; note: string }) {
   return (
-    <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-2xl bg-ink">
+          <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-2xl bg-ink">
       <div className="px-4 text-center">
-        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white/12 text-[13px] font-bold text-white">
+        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white/12 text-[17px] font-bold text-white">
           {initialsOf(label) || "?"}
         </span>
         <p className="mt-2 text-[11.5px] text-white/60">{note}</p>
@@ -739,11 +739,16 @@ export function MeetingRoom({
       </div>
 
       <div className="bg-ink p-3 sm:p-4">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div
+          className={cx(
+            "mx-auto grid gap-3",
+            others.length === 0 ? "max-w-[760px]" : "sm:grid-cols-2",
+          )}
+        >
           {localStream ? (
             <VideoTile stream={localStream} label={selfName} muted isSelf />
           ) : (
-            <PlaceholderTile label={`${selfName} (you)`} note="You joined without camera and microphone" />
+            <PlaceholderTile label={`${selfName} (you)`} note="Camera and microphone off" />
           )}
           {others.map((person) => {
             const stream = remoteStreams[person.userId];
@@ -756,13 +761,13 @@ export function MeetingRoom({
         </div>
 
         {!localStream ? (
-          <p className="mt-3 text-center text-[11.5px] text-white/60">
-            You joined without devices. Use the camera and microphone buttons to switch them on.
+          <p className="mx-auto mt-3 max-w-[760px] text-center text-[11.5px] text-white/60">
+            You joined without devices — use the camera and microphone buttons to switch them on.
           </p>
         ) : null}
 
         {others.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-center">
+          <div className="mx-auto mt-3 max-w-[760px] rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-center">
             <p className="text-[12.5px] font-semibold text-white">You&apos;re the only one here</p>
             <p className="mt-0.5 text-[11.5px] text-white/55">
               Share the invite link and your classmates or staff can join this room.
@@ -771,7 +776,7 @@ export function MeetingRoom({
         ) : null}
 
         {notice ? (
-          <p className="mt-3 rounded-lg bg-white/10 px-3 py-2 text-center text-[11.5px] text-white/80">
+          <p className="mx-auto mt-3 max-w-[760px] rounded-lg bg-white/10 px-3 py-2 text-center text-[11.5px] text-white/80">
             {notice}
           </p>
         ) : null}
