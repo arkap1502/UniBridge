@@ -191,4 +191,3 @@ Track each protection from `UniBridge_security.md`.
 | Week | What was done | Blockers | Next |
 |------|---------------|----------|------|
 | 1 | | | |
-<!-- tracker ping 27 -->
