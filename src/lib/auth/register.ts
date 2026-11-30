@@ -50,6 +50,33 @@ function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
+/**
+ * College IDs are typed by the student, so registration never insists that the
+ * code is already on file. A known code resolves to its college; an unknown one
+ * is stored as a pending college (name falls back to the code) so the student
+ * can join now and the college can be completed and verified later.
+ */
+async function resolveCollegeForStudent(code: string) {
+  const existing = await prisma.college.findUnique({ where: { code } });
+  if (existing) {
+    if (["SUSPENDED", "REJECTED"].includes(existing.status)) {
+      throw fieldError("collegeId", "That College ID is no longer active.");
+    }
+    return existing;
+  }
+
+  try {
+    return await prisma.college.create({ data: { name: code, code, status: "PENDING" } });
+  } catch (error) {
+    // Two students can submit the same new code at once.
+    if (isUniqueViolation(error)) {
+      const created = await prisma.college.findUnique({ where: { code } });
+      if (created) return created;
+    }
+    throw error;
+  }
+}
+
 async function startVerification(userId: string, email: string, fullName: string): Promise<string> {
   const token = await issueEmailToken(userId, "VERIFY_EMAIL");
   const url = `${env.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
@@ -68,10 +95,7 @@ export async function registerStudent(
     fullName: input.fullName,
   });
 
-  const college = await prisma.college.findUnique({ where: { code: input.collegeId } });
-  if (!college || ["SUSPENDED", "REJECTED"].includes(college.status)) {
-    throw fieldError("collegeId", "We could not find a college with that College ID.");
-  }
+  const college = await resolveCollegeForStudent(input.collegeId);
 
   // Account enumeration guard: an existing email gets the same answer as a new
   // one, and the real owner is told by email that nothing changed.
