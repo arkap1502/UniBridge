@@ -20,3 +20,12 @@ page and see the board, but the publish form and the close and status controls a
 short note. The API repeats the role check, so hiding a button is convenience and never the
 control.
 
+
+## 2. College scoping
+
+The college id always comes from the signed-in staff session, never from the URL or the
+request body. `getPlacementBoard` filters every opportunity by that id, and both `updateDrive` and
+`setApplicationStatus` look the record up by id and college together. A staff member who copies a
+drive id from another college receives a 404 rather than a partial view. Applicants are loaded
+through the drive's own id, so the same rule protects the student rows.
+
