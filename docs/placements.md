@@ -98,3 +98,12 @@ least 20 characters. The description limit is 4,000 characters, enough for respo
 eligibility and process notes without turning the card into a document. The form marks the same
 fields required in the browser, but the shared Zod schema is the authority.
 
+
+## 10. Optional drive fields
+
+The remaining fields are optional: domain, required skills (at most 15, entered as a
+comma-separated list), minimum score (0-100), graduation year (2000-2100), location, work mode
+(`ONSITE`, `REMOTE` or `HYBRID`), pay text, apply-by date in `YYYY-MM-DD`, and an information link.
+The link must start with `https://`. These values feed eligibility and the match breakdown the
+student sees, so an empty field means "no constraint" rather than "unknown".
+
