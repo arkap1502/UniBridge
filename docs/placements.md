@@ -125,3 +125,12 @@ same-origin check, session and role check, Zod validation, then the service. Rea
 CSRF token once per page, retries once if a rotated secret produces `CSRF_INVALID`, and never stores
 the token in local storage.
 
+
+## 13. Closing and reopening
+
+The person who owns the drive can close or reopen it from the card. The client sends
+`PATCH /api/v1/college/placements/[id]` with `{ "isOpen": false }` or `{ "isOpen": true }`, then
+refreshes the server component. The service confirms the drive belongs to the staff member's
+college, applies the partial update accepted by `opportunityUpdateSchema`, and writes a
+`college.placement.updated` audit entry. Closing never removes applications or history.
+
