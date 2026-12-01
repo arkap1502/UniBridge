@@ -84,6 +84,13 @@ export const opportunityUpdateSchema = opportunitySchema
 
 export type OpportunityUpdateInput = z.infer<typeof opportunityUpdateSchema>;
 
+export const placementQuerySchema = z.object({
+  q: optionalText(80),
+  status: z.enum(["OPEN", "CLOSED"]).optional(),
+});
+
+export type PlacementQuery = z.infer<typeof placementQuerySchema>;
+
 export const applicationStatusSchema = z.object({
   status: z.enum(["APPLIED", "SHORTLISTED", "INTERVIEW", "OFFERED", "REJECTED", "JOINED"]),
   note: optionalText(300),
