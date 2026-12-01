@@ -134,3 +134,12 @@ refreshes the server component. The service confirms the drive belongs to the st
 college, applies the partial update accepted by `opportunityUpdateSchema`, and writes a
 `college.placement.updated` audit entry. Closing never removes applications or history.
 
+
+## 14. What students see
+
+Students never call the college endpoints. The student jobs API lists only drives from
+their own college with `isOpen` true, and the match engine marks a drive ineligible once its
+deadline has passed. Closing a drive here therefore removes it from the student list without any
+extra work, while the applications already received stay intact for the placement cell. The student
+jobs screen still renders the design deck data and is the next screen to connect to this API.
+
