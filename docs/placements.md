@@ -223,3 +223,12 @@ interview and offered counts. Values are quoted when they contain a comma, quote
 the file is named with the current date. Nothing is sent to the server, so an export cannot be used
 to widen access beyond what the board already shows.
 
+
+## 24. Empty, loading and error states
+
+An empty college sees a single empty state with a link to the publish form. A search or
+filter with no matches gets a different message that points back to clearing the filters. The
+applicant drawer says "Loading applicantsâ€¦" while the request is open, shows a focused empty state
+when no one has applied, and prints inline errors without discarding rows already loaded. Failures
+in the publish form keep the typed values so the officer does not retype a description.
+
