@@ -10,5 +10,6 @@ npm-debug.log*
 prisma/dev.db
 prisma/dev.db-journal
 .DS_Store
+.tmp/
 next-env.d.ts
 *.tsbuildinfo
