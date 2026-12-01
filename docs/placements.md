@@ -152,3 +152,11 @@ when a drive is selected and loads
 application rows. Escape and a click on the dimmed backdrop close it. The list is scrollable, and
 the header keeps the drive title, company and open state in view while the body moves.
 
+
+## 16. Applicant fields
+
+Each applicant row carries the student's name, roll number, department and course; the
+match score captured when they applied; the application status; the date they applied; and their
+cover note when one was written. A missing match score is shown as a dash rather than zero, because
+zero is a real score. The note is rendered as plain text, never as HTML.
+
