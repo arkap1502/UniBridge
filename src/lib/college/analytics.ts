@@ -9,6 +9,10 @@ export type CollegeAnalytics = {
     weeklyActivePercent: number;
     placementRate: number;
     courseCompletion: number;
+    approvedStudents: number;
+    weeklyActive: number;
+    openDrives: number;
+    placed: number;
   };
   departmentPerformance: { department: string; score: number; students: number }[];
   placementFunnel: { status: string; label: string; count: number; percent: number }[];
@@ -178,6 +182,7 @@ export async function getCollegeAnalytics(collegeId: string): Promise<CollegeAna
   }
 
   const placed = (statusCounts.get("OFFERED") ?? 0) + (statusCounts.get("JOINED") ?? 0);
+  const weeklyActive = new Set(weeklyRows.map((row) => row.student.userId)).size;
   const averageScore =
     allPercentages.length > 0
       ? round(allPercentages.reduce((sum, value) => sum + value, 0) / allPercentages.length)
@@ -202,13 +207,15 @@ export async function getCollegeAnalytics(collegeId: string): Promise<CollegeAna
     stats: {
       averageScore,
       weeklyActivePercent:
-        approvedStudents > 0
-          ? Math.round((weeklyRows.length > 0 ? new Set(weeklyRows.map((row) => row.student.userId)).size : 0) / approvedStudents * 100)
-          : 0,
+        approvedStudents > 0 ? Math.round((weeklyActive / approvedStudents) * 100) : 0,
       placementRate:
         approvedStudents > 0 ? Math.round((placed / approvedStudents) * 100) : 0,
       courseCompletion:
         startedTotal > 0 ? Math.round((completedTotal / startedTotal) * 100) : 0,
+      approvedStudents,
+      weeklyActive,
+      openDrives: opportunities.length,
+      placed,
     },
     departmentPerformance,
     placementFunnel,
