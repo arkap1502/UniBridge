@@ -6,7 +6,8 @@ import { DepartmentScoreChart } from "@/components/app/charts";
 import { Icon, type IconName } from "@/components/app/icons";
 import { ActionLink, Badge, Panel, PanelHeader, Progress, StatCard } from "@/components/app/ui";
 import { collegeActivity, collegePulse, recentVerifications } from "@/lib/app-data";
-import { collegeStats, departmentScores, placementDrives } from "@/lib/deck-data";
+import { getPlacementBoard } from "@/lib/college/placements";
+import { collegeStats, departmentScores } from "@/lib/deck-data";
 import { requireStaff } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "College overview" };
@@ -29,6 +30,12 @@ const activityTone = {
 
 export default async function CollegeOverviewPage() {
   const viewer = await requireStaff();
+  const board = await getPlacementBoard(viewer.context.college?.id ?? "");
+  const liveDrives = board.drives
+    .filter(
+      (drive) => drive.isOpen && (drive.daysLeft === null || drive.daysLeft >= 0),
+    )
+    .slice(0, 3);
 
   return (
     <>
@@ -54,10 +61,22 @@ export default async function CollegeOverviewPage() {
           <StatCard
             key={stat.label}
             label={stat.label}
-            value={stat.value}
+            value={
+              index === 2
+                ? String(board.stats.openDrives)
+                : index === 3
+                  ? String(board.stats.placed)
+                  : stat.value
+            }
             icon={statIcons[index] ?? "dot"}
             tone={statTones[index] ?? "teal"}
-            hint={statHints[index]}
+            hint={
+              index === 2
+                ? `${board.counts.closed} closed`
+                : index === 3
+                  ? "joined through the platform"
+                  : statHints[index]
+            }
           />
         ))}
       </section>
@@ -86,26 +105,53 @@ export default async function CollegeOverviewPage() {
           <Panel>
             <PanelHeader
               title="Placement drives"
-              description="Applications this week"
+              description={`${board.stats.applicationsThisWeek} applications this week`}
               icon="briefcase"
               action={<ActionLink href="/college/placements">Manage</ActionLink>}
             />
-            <ul className="mt-3 space-y-3">
-              {placementDrives.map((drive) => (
-                <li key={drive.company}>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[12.5px] font-semibold text-ink">{drive.company}</p>
-                    <Badge tone={drive.tone === "amber" ? "amber" : "blue"}>{drive.note}</Badge>
-                  </div>
-                  <Progress
-                    value={drive.note === "24 applied" ? 72 : drive.note === "11 applied" ? 46 : 88}
-                    height="h-1.5"
-                    className="mt-1.5"
-                    tone={drive.tone === "amber" ? "amber" : "teal"}
-                  />
-                </li>
-              ))}
-            </ul>
+            {liveDrives.length === 0 ? (
+              <p className="mt-3 text-[11.5px] leading-relaxed text-slate-ink">
+                No open drives yet. Publish one from the placements page to start collecting
+                applications.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {liveDrives.map((drive) => (
+                  <li key={drive.id}>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="min-w-0 truncate text-[12.5px] font-semibold text-ink">
+                        {drive.company}
+                      </p>
+                      <Badge
+                        tone={
+                          drive.daysLeft !== null && drive.daysLeft >= 0 && drive.daysLeft <= 7
+                            ? "amber"
+                            : "blue"
+                        }
+                      >
+                        {drive.daysLeft !== null && drive.daysLeft >= 0 && drive.daysLeft <= 7
+                          ? "Closing soon"
+                          : `${drive.applications} applied`}
+                      </Badge>
+                    </div>
+                    <Progress
+                      value={
+                        drive.applications === 0
+                          ? 0
+                          : (drive.shortlisted / drive.applications) * 100
+                      }
+                      height="h-1.5"
+                      className="mt-1.5"
+                      tone={
+                        drive.daysLeft !== null && drive.daysLeft >= 0 && drive.daysLeft <= 7
+                          ? "amber"
+                          : "teal"
+                      }
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
           </Panel>
 
           <Panel className="bg-ink text-white">
