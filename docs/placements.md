@@ -195,3 +195,12 @@ contributes to the Offers card and the Joined funnel stage, and appears in the c
 placed count. The separate "Offered" status records an accepted offer that has not yet started, so
 the two numbers can be reported apart.
 
+
+## 21. Notifications
+
+Every status change creates an in-app notification for the student. The title names the
+employer and the new status, the body uses the optional staff note or a default sentence naming the
+role, and the link sends the student to `/applications`. Notifications are written in the same
+request as the application update, so a success response means both rows exist. Email delivery is a
+separate concern and is not attempted from this path.
+
