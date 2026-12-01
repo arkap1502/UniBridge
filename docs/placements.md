@@ -160,3 +160,11 @@ match score captured when they applied; the application status; the date they ap
 cover note when one was written. A missing match score is shown as a dash rather than zero, because
 zero is a real score. The note is rendered as plain text, never as HTML.
 
+
+## 17. Applicant ordering
+
+Applicants are ordered by the match score recorded at apply time, highest first, then by
+the oldest application. This puts the strongest fit at the top of the drawer while preserving a
+stable order for equal scores. The ordering uses the snapshot rather than a freshly computed score,
+so a student's later practice does not silently reshuffle an already reviewed list.
+
