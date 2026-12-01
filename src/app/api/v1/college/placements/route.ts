@@ -1,18 +1,19 @@
 import type { NextRequest } from "next/server";
 
 import { assertCsrf } from "@/lib/auth/csrf";
-import { handleApiError, jsonOk, readJson } from "@/lib/http";
+import { handleApiError, jsonOk, readJson, readQuery } from "@/lib/http";
 import { PLACEMENT_ROLES, requireCollegeSession } from "@/lib/college/access";
 import { createDrive, getPlacementBoard } from "@/lib/college/placements";
-import { opportunitySchema } from "@/lib/validation/college";
+import { opportunitySchema, placementQuerySchema } from "@/lib/validation/college";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await requireCollegeSession();
-    return jsonOk(await getPlacementBoard(session.collegeId));
+    const filters = readQuery(request, placementQuerySchema);
+    return jsonOk(await getPlacementBoard(session.collegeId, filters));
   } catch (error) {
     return handleApiError(error);
   }
