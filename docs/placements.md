@@ -168,3 +168,12 @@ the oldest application. This puts the strongest fit at the top of the drawer whi
 stable order for equal scores. The ordering uses the snapshot rather than a freshly computed score,
 so a student's later practice does not silently reshuffle an already reviewed list.
 
+
+## 18. Withdrawn applications
+
+A withdrawn application stays in the drawer with a grey "Withdrawn" pill and its original
+applied date. The status control and the "Mark placed" button disappear, because moving a
+withdrawn application forward would contradict the student's decision. The server enforces the same
+rule with a 409 `APPLICATION_WITHDRAWN` response. The only accepted recovery is the student
+applying again where the drive still permits it; the placement cell cannot resurrect the row.
+
