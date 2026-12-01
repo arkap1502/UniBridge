@@ -241,3 +241,12 @@ select all have labels; the status select also has a screen-reader-only label na
 Status is never communicated by colour alone. The remaining gap is a full focus trap and returning
 focus to the button that opened the drawer.
 
+
+## 26. College overview integration
+
+`/college` calls the same board function, so the overview cannot drift from the placement
+page. The "Open placement drives" card uses `stats.openDrives` and its hint shows the closed count;
+the "Students placed" card uses `stats.placed`. The placement panel lists the first three open,
+unexpired drives, labels near deadlines "Closing soon", and draws each bar as the share of
+applications already shortlisted. With no live drives, it explains how to publish one.
+
