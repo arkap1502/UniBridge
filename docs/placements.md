@@ -143,3 +143,12 @@ deadline has passed. Closing a drive here therefore removes it from the student 
 extra work, while the applications already received stay intact for the placement cell. The student
 jobs screen still renders the design deck data and is the next screen to connect to this API.
 
+
+## 15. The applicant drawer
+
+Applicants open in a right-hand dialog without leaving the board. The drawer appears only
+when a drive is selected and loads
+`/api/v1/college/placements/[id]/applicants` on demand, so the first page paint does not wait for
+application rows. Escape and a click on the dimmed backdrop close it. The list is scrollable, and
+the header keeps the drive title, company and open state in view while the body moves.
+
