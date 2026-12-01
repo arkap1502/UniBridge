@@ -62,3 +62,12 @@ value, caps it at 80 characters and turns an empty string into undefined. The se
 against the role title, the employer name and the domain with case-insensitive contains. Search is
 combined with the status tab through Prisma's `AND`, rather than replacing it.
 
+
+## 6. Open and closed views
+
+The three tabs are All drives, Open and Closed. "Open" means the drive is flagged open and
+its deadline has not passed. "Closed" covers both a drive the placement cell closed by hand and a
+drive whose deadline has passed. Each tab carries its own count, taken from the same college-wide
+queries, so a filtered list never changes the numbers. Clearing the filters returns to the plain
+`/college/placements` URL.
+
