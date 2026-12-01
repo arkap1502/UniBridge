@@ -107,3 +107,12 @@ comma-separated list), minimum score (0-100), graduation year (2000-2100), locat
 The link must start with `https://`. These values feed eligibility and the match breakdown the
 student sees, so an empty field means "no constraint" rather than "unknown".
 
+
+## 11. Validation and errors
+
+All input is parsed with the Zod schemas in `src/lib/validation/college.ts` before a
+service runs. A bad request returns 422 with a message and a list of field errors; the client shows
+the first readable message next to the form. JSON bodies are capped at 32 KiB and must declare a
+JSON content type. Internal errors are logged on the server and reach the browser only as a
+generic message, so SQL details and stack traces never appear in the UI.
+
