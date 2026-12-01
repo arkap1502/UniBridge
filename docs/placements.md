@@ -250,3 +250,21 @@ the "Students placed" card uses `stats.placed`. The placement panel lists the fi
 unexpired drives, labels near deadlines "Closing soon", and draws each bar as the share of
 applications already shortlisted. With no live drives, it explains how to publish one.
 
+
+## 27. Manual verification
+
+The workspace was checked against the development database on 1 December 2026:
+
+- `npm run typecheck` passed.
+- `npm run build` passed and listed `/college/placements` as a dynamic route.
+- Signing in as the demo college officer returned the live board with five drives and the
+  expected application counts.
+- Publishing a test drive returned 201, closing it returned the updated flag, and searching for
+  it under the Closed tab returned one match.
+- The applicant endpoint returned the seeded applicant, and two status updates moved the row
+  `APPLIED â†’ SHORTLISTED â†’ APPLIED` with the student notification and audit rows written.
+- `/college`, `/college/placements?status=OPEN` and `/college/placements?q=Nova` all returned 200.
+
+The repository has no automated test runner configured yet, so these were manual API and page
+checks rather than a committed test suite.
+
