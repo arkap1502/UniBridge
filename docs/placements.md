@@ -71,3 +71,12 @@ drive whose deadline has passed. Each tab carries its own count, taken from the 
 queries, so a filtered list never changes the numbers. Clearing the filters returns to the plain
 `/college/placements` URL.
 
+
+## 7. Deadline expiry
+
+A drive is not deleted when its deadline passes. If the record still has `isOpen` true but
+`applyBy` is before today, the card shows an amber "Expired" pill instead of "Open", and the drive
+is excluded from the open-drive card and from the Open tab. It remains visible under All drives and
+Closed, where the placement cell can reopen it by extending the deadline or closing it properly.
+The college overview only shows drives that are both open and unexpired.
+
