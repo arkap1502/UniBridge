@@ -186,3 +186,12 @@ schema. The status control sends one of the six writable values, the service sto
 with the staff user id in `statusUpdatedBy`, and the UI renders a text label plus a coloured dot so
 the meaning does not depend on colour alone.
 
+
+## 20. Marking a student placed
+
+"Mark placed" is a shortcut for moving an application to `JOINED`. It is offered on every
+non-withdrawn row that is not already joined. A joined application counts toward `stats.placed`,
+contributes to the Offers card and the Joined funnel stage, and appears in the college overview's
+placed count. The separate "Offered" status records an accepted offer that has not yet started, so
+the two numbers can be reported apart.
+
