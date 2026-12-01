@@ -89,7 +89,7 @@
 - [ ] Staff accounts and permissions
 
 ### Phase 4: Jobs, Matching, and Applying
-- [ ] Placement cell: create, edit, close jobs and internships
+- [x] Placement cell: create, edit, close jobs and internships
 - [ ] Match engine: domain, skills, performance, progress, eligibility
 - [ ] Recompute triggers (after test, resume change, job change, nightly)
 - [ ] "Jobs for you" page with match % and "Why you match"
@@ -99,9 +99,9 @@
 - [ ] Apply flow with resume PDF copy
 - [ ] Withdraw an application
 - [ ] "My applications" page with statuses
-- [ ] Placement cell applicants page
-- [ ] Status updates and mark placed
-- [ ] Placement overview for the college
+- [x] Placement cell applicants page
+- [x] Status updates and mark placed
+- [x] Placement overview for the college
 - [ ] Test: personal traits are never used in matching
 - [ ] Eligibility and ownership checks on apply, withdraw, status change
 
@@ -169,6 +169,7 @@ Track each protection from `UniBridge_security.md`.
 | 2026-11-25 | College screens are staff-only: `COLLEGE_ROLES` (`COLLEGE_ADMIN`, `FACULTY`, `PLACEMENT`, `LIBRARIAN`) live in `src/lib/viewer.ts`, and `/college` redirects any other signed-in role to `/dashboard` | Students could open `/college` by typing the URL even though it is not in their navigation; now the role is checked server-side before the page renders |
 
 | 2026-11-24 | Password rules relaxed in development only: 8-character minimum, any two character classes, no breached-list lookup and no name/ID reuse check | Test accounts are quick to create locally; `NODE_ENV=production` keeps the full policy (10 characters, 3 classes, breached-password check). Remove the `PASSWORD_RULES.relaxed` branches in `src/lib/validation/auth.ts` and `src/lib/auth/password.ts` before launch |
+| 2026-12-01 | `/college/placements` is now a live placement workspace: the board reads `Opportunity` and `Application` through `getPlacementBoard`, supports search and open/closed filters, publishes drives, closes and reopens them, opens an applicant drawer and moves each application through `APPLIED → SHORTLISTED → INTERVIEW → OFFERED → REJECTED → JOINED`, with "Mark placed" recording `JOINED` | Replaces the static deck mock. Expired deadlines are shown as `Expired` and excluded from the open-drive count; `/college` reuses the same board for the placement cards and counts. The existing `applicationStatusSchema` and `requireCollegeSession("write", PLACEMENT_ROLES)` guard every write |
 
 ## 5. Open Questions
 
