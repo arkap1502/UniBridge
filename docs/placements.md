@@ -53,3 +53,12 @@ The four cards above the list answer different questions:
 `stats.placed` counts only `JOINED` and is used by the college overview. The separate
 `counts.open`, `counts.closed` and `counts.total` values drive the filter tabs.
 
+
+## 5. Search
+
+The search field writes a single `q` query parameter and submits as a normal GET form, so
+the result is linkable and survives a refresh. On the server, `placementQuerySchema` trims the
+value, caps it at 80 characters and turns an empty string into undefined. The service matches it
+against the role title, the employer name and the domain with case-insensitive contains. Search is
+combined with the status tab through Prisma's `AND`, rather than replacing it.
+
