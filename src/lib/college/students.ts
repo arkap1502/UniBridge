@@ -292,19 +292,22 @@ export async function decideStudentVerification(
   }
 
   const approve = input.decision === "APPROVE";
-  if (student.collegeApproved === approve) {
-    throw new ApiError(
-      409,
-      "ALREADY_DECIDED",
-      approve ? "That student is already verified." : "That student is already waiting for verification.",
-    );
+  if (approve && student.collegeApproved) {
+    throw new ApiError(409, "ALREADY_DECIDED", "That student is already verified.");
   }
+  // Rejecting tells the student to upload clearer proof. Their access stays
+  // closed, so the flag does not change and the desk can still decide later.
+  const flagChanges = !approve && student.collegeApproved;
 
   await prisma.$transaction([
-    prisma.student.update({
-      where: { userId: student.userId },
-      data: { collegeApproved: approve },
-    }),
+    ...(flagChanges
+      ? [
+          prisma.student.update({
+            where: { userId: student.userId },
+            data: { collegeApproved: false },
+          }),
+        ]
+      : []),
     prisma.notification.create({
       data: {
         userId: student.userId,
@@ -328,4 +331,18 @@ export async function decideStudentVerification(
 
   const average = student.avgScore30d === null ? null : Math.round(student.avgScore30d);
   return { approved: approve, status: statusFor(approve, average) };
+}
+
+export type VerificationBoard = {
+  queue: CollegeStudentRow[];
+  summary: StudentSummary;
+};
+
+/** The placement desk queue plus the roster counts shown beside it. */
+export async function getVerificationBoard(collegeId: string): Promise<VerificationBoard> {
+  const [queue, summary] = await Promise.all([
+    listVerificationQueue(collegeId),
+    summaryFor(collegeId),
+  ]);
+  return { queue, summary };
 }

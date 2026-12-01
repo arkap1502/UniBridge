@@ -5,10 +5,35 @@ import { hash } from "@node-rs/argon2";
 import { prisma } from "@/lib/db";
 import { DEMO_COLLEGE, DEMO_CREDENTIALS, DEMO_PASSWORD } from "@/lib/demo-credentials";
 import { env } from "@/lib/env";
-import { ensureStudentContent } from "@/lib/student/seed";
+import { addDays, startOfDay } from "@/lib/student/dates";
+import { DEMO_DOMAIN, ensureStudentContent } from "@/lib/student/seed";
 
 const DEMO_STUDENT_EMAIL = "demo.student@unibridge.local";
 const DEMO_STAFF_EMAIL = "demo.college@unibridge.local";
+
+type DemoClassmate = {
+  email: string;
+  fullName: string;
+  rollNumber: string;
+  department: string;
+  course: string;
+  year: number;
+  averageScore: number | null;
+  streakDays: number;
+  approved: boolean;
+};
+
+/** A believable roster so the college screens have rows to search and filter. */
+const DEMO_ROSTER: DemoClassmate[] = [
+  { email: "demo.roster.arjun@unibridge.local", fullName: "Arjun Nair", rollNumber: "2023CS0088", department: "Computer Science", course: "B.Tech Computer Science", year: 3, averageScore: 88, streakDays: 21, approved: true },
+  { email: "demo.roster.fatima@unibridge.local", fullName: "Fatima Sheikh", rollNumber: "2024NU0031", department: "Nursing", course: "B.Sc Nursing", year: 2, averageScore: 74, streakDays: 4, approved: true },
+  { email: "demo.roster.ishaan@unibridge.local", fullName: "Ishaan Verma", rollNumber: "2023EE0192", department: "Electronics", course: "B.Tech Electronics", year: 3, averageScore: 69, streakDays: 2, approved: true },
+  { email: "demo.roster.meera@unibridge.local", fullName: "Meera Iyer", rollNumber: "2022MB0044", department: "Management", course: "MBA", year: 4, averageScore: 85, streakDays: 16, approved: true },
+  { email: "demo.roster.karan@unibridge.local", fullName: "Karan Bose", rollNumber: "2023ME0120", department: "Mechanical", course: "B.Tech Mechanical", year: 3, averageScore: 61, streakDays: 0, approved: true },
+  { email: "demo.roster.sneha@unibridge.local", fullName: "Sneha Roy", rollNumber: "2024ED0059", department: "Education", course: "B.Ed", year: 2, averageScore: 79, streakDays: 8, approved: true },
+  { email: "demo.roster.rahul@unibridge.local", fullName: "Rahul Das", rollNumber: "2025ME0177", department: "Mechanical", course: "B.Tech Mechanical", year: 1, averageScore: null, streakDays: 0, approved: false },
+  { email: "demo.roster.nisha@unibridge.local", fullName: "Nisha Paul", rollNumber: "2025CS0210", department: "Computer Science", course: "B.Tech Computer Science", year: 1, averageScore: null, streakDays: 0, approved: false },
+];
 
 const ARGON2_OPTIONS = {
   memoryCost: 19_456,
@@ -114,6 +139,9 @@ async function createDemoAccounts(): Promise<boolean> {
   // student screens and their APIs have real rows to read.
   await ensureStudentContent({ collegeId: college.id, studentId: demoStudent.userId });
 
+  // Classmates for the college roster, verification queue and analytics.
+  await ensureDemoRoster(college.id, passwordHash);
+
   const staffUser = await prisma.user.upsert({
     where: { email: DEMO_STAFF_EMAIL },
     update: {
@@ -151,4 +179,87 @@ async function createDemoAccounts(): Promise<boolean> {
   });
 
   return true;
+}
+
+async function ensureDemoRoster(collegeId: string, passwordHash: string): Promise<void> {
+  const now = new Date();
+  const questions = await prisma.question.findMany({
+    where: { domain: DEMO_DOMAIN, active: true },
+    orderBy: { createdAt: "asc" },
+    take: 10,
+    select: { id: true },
+  });
+
+  for (const person of DEMO_ROSTER) {
+    const user = await prisma.user.upsert({
+      where: { email: person.email },
+      update: {
+        passwordHash,
+        status: "ACTIVE",
+        emailVerifiedAt: now,
+        failedLogins: 0,
+        lockedUntil: null,
+        deletedAt: null,
+      },
+      create: {
+        email: person.email,
+        passwordHash,
+        role: "STUDENT",
+        status: "ACTIVE",
+        emailVerifiedAt: now,
+      },
+    });
+
+    const student = await prisma.student.upsert({
+      where: {
+        collegeId_rollNumber: { collegeId, rollNumber: person.rollNumber },
+      },
+      update: {
+        fullName: person.fullName,
+        department: person.department,
+        course: person.course,
+        collegeApproved: person.approved,
+        avgScore30d: person.averageScore,
+        streakDays: person.streakDays,
+      },
+      create: {
+        userId: user.id,
+        collegeId,
+        fullName: person.fullName,
+        rollNumber: person.rollNumber,
+        department: person.department,
+        course: person.course,
+        admissionYear: now.getFullYear() - (person.year - 1),
+        graduationYear: now.getFullYear() + (5 - person.year),
+        domain: DEMO_DOMAIN,
+        collegeApproved: person.approved,
+        avgScore30d: person.averageScore,
+        streakDays: person.streakDays,
+      },
+    });
+
+    // Recent daily tests so the student profile has a practice history.
+    if (person.averageScore === null || questions.length === 0) continue;
+    if ((await prisma.testAttempt.count({ where: { studentId: student.userId } })) > 0) continue;
+
+    const total = questions.length;
+    const percentages = [person.averageScore - 5, person.averageScore, person.averageScore + 2];
+    for (const [index, raw] of percentages.entries()) {
+      const percentage = Math.min(100, Math.max(0, raw));
+      const day = addDays(startOfDay(), -(2 + index * 2));
+      await prisma.testAttempt.create({
+        data: {
+          studentId: student.userId,
+          domain: DEMO_DOMAIN,
+          testDate: day,
+          questionIds: questions.map((question) => question.id),
+          score: Math.round((percentage / 100) * total),
+          total,
+          durationSec: 480,
+          startedAt: day,
+          submittedAt: day,
+        },
+      });
+    }
+  }
 }
