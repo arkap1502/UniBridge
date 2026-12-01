@@ -214,3 +214,12 @@ id, a short detail such as the changed field list or the old and new status, and
 The audit table is append-only by database permission, so the history cannot be edited from the
 application.
 
+
+## 23. CSV export
+
+The Export button builds a CSV in the browser from the drives currently on screen: company,
+role, type, domain, location, work mode, status, closing date, applications, shortlisted,
+interview and offered counts. Values are quoted when they contain a comma, quote or newline, and
+the file is named with the current date. Nothing is sent to the server, so an export cannot be used
+to widen access beyond what the board already shows.
+
