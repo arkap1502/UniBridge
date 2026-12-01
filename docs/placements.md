@@ -38,3 +38,18 @@ Drives are ordered by open state first, then by the nearest deadline, then by cr
 next action sits at the top. The query is bounded because the screen is a working desk, not an
 archive; older drives remain in the database for reporting.
 
+
+## 4. Headline statistics
+
+The four cards above the list answer different questions:
+
+| Card | Rule |
+|------|------|
+| Open drives | Opportunities with `isOpen` true and no deadline or a deadline today or later |
+| Applications | Applications created in the last seven days |
+| Shortlisted | Applications currently in `SHORTLISTED` |
+| Offers | Applications in `OFFERED` plus `JOINED` |
+
+`stats.placed` counts only `JOINED` and is used by the college overview. The separate
+`counts.open`, `counts.closed` and `counts.total` values drive the filter tabs.
+
