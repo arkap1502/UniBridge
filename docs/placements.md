@@ -177,3 +177,12 @@ withdrawn application forward would contradict the student's decision. The serve
 rule with a 409 `APPLICATION_WITHDRAWN` response. The only accepted recovery is the student
 applying again where the drive still permits it; the placement cell cannot resurrect the row.
 
+
+## 19. Status vocabulary
+
+Application statuses are `APPLIED`, `SHORTLISTED`, `INTERVIEW`, `OFFERED`, `REJECTED` and
+`JOINED`. `WITHDRAWN` is produced by the student flow and is intentionally absent from the update
+schema. The status control sends one of the six writable values, the service stores it together
+with the staff user id in `statusUpdatedBy`, and the UI renders a text label plus a coloured dot so
+the meaning does not depend on colour alone.
+
