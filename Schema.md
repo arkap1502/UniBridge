@@ -416,6 +416,14 @@ CREATE TABLE applications (
 );
 ```
 
+**Current Prisma mapping (1 December 2026).** The `Opportunity` and `Application` models in `prisma/schema.prisma` implement this section with a few deliberate differences from the target SQL above:
+
+- `opportunities.domain` is a nullable `text` column, not a `domain_id` foreign key; the placement board searches it directly.
+- `type`, `work_mode`, and `applications.status` are `String` columns in the current migration rather than PostgreSQL enum types. The API constrains them with Zod (`JOB`/`INTERNSHIP`, `ONSITE`/`REMOTE`/`HYBRID`, and the six writable application statuses).
+- `posted_by` is nullable because the demo seed does not always have a staff user id.
+- `search_doc` and the `job_recommendations` table are not created yet; the placement screens do not depend on them. `match_score_at_apply` is already stored on each application, which is what the applicant drawer displays.
+- The implemented indexes are `opportunities (college_id, is_open, domain, apply_by)` and `applications (student_id)`, `(opportunity_id, status)`, plus the unique `(opportunity_id, student_id)`.
+
 **Match score (0 to 100):** domain 30 + skills 25 + performance 20 + progress 15 + eligibility and preferences 10. Only learning and profile fields are inputs; personal traits are never read.
 
 ### 4.8 Platform
@@ -457,6 +465,8 @@ CREATE TABLE audit_logs (
 ```
 
 Sessions live in Redis (not in PostgreSQL), keyed by a random session ID.
+
+> **Current build (1 December 2026).** Sessions are stored in the PostgreSQL `sessions` table, keyed by a SHA-256 hash of the cookie token; only the hash is stored. Redis and the shared queue are planned but not yet wired in. Placement-specific routes are documented in `docs/placements.md`.
 
 ## 5. Indexes
 

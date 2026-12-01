@@ -164,7 +164,7 @@ flowchart LR
   B --> W
 ```
 
-The placement cell updates the status; the student is notified each time.
+The placement cell updates the status; the student is notified each time. A withdrawn application stays visible but cannot be moved by staff, and the API returns `409 APPLICATION_WITHDRAWN` if it is attempted.
 
 ## 6. College Flow
 
@@ -179,8 +179,10 @@ flowchart TD
   AN --> AN1[Filter by department, year, student]
   VD --> VD1[Upload video] --> VD2[Add subject and course] --> VD3[Publish]
   LB --> LB1[Add or edit book] --> LB2[Update stock] --> LB3[Issue / return]
-  PL --> PL1[Post job or internship] --> PL2[Set skills, minimum score, graduation year]
-  PL2 --> PL3[See applicants with match %] --> PL4[Update status] --> PL5[Mark placed]
+  PL --> PL1[Open live placement board] --> PL2[Search, filter, or publish a drive]
+  PL2 --> PL3[Close or reopen a drive]
+  PL2 --> PL4[Open applicant drawer] --> PL5[Update status or mark placed]
+  PL4 --> PL6[Export visible drives as CSV]
 ```
 
 ### College pages
@@ -192,10 +194,11 @@ flowchart TD
 | Analytics | `/college/analytics` | Admin, faculty, placement |
 | Videos | `/college/videos` | Faculty |
 | Library | `/college/library` | Librarian, college admin |
-| Placements | `/college/placements` | Placement officer |
-| Post a job | `/college/placements/new` | Placement officer |
-| Applicants | `/college/placements/:id/applicants` | Placement officer |
+| Placements | `/college/placements` | All college staff; publish, close, and status actions are limited to placement officer and college admin |
+| Drive form and applicants | Same page (in-page form and drawer) | Placement officer, college admin |
 | Staff | `/college/staff` | College admin |
+
+**Placement workspace.** `/college/placements` is one page rather than three routes. It shows the real board with open, closed, and all tabs, a search box, four summary cards, and an application funnel. "Publish a drive" opens a form in the page; an applicant list opens in a right-hand drawer; closing or reopening a drive and changing an application's status happen from the card or drawer. The Export button builds a CSV of the drives currently visible. Expired deadlines are labelled **Expired** and counted as closed. The design plan's separate `/college/placements/new` and `/college/placements/:id/applicants` pages were therefore not built; the same tasks happen in place. Full behaviour is in `docs/placements.md`.
 
 ## 7. Approval Flow (Platform Team, Internal)
 

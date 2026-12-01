@@ -118,6 +118,8 @@ Total: about 14 weeks.
 
 ### Phase 4: Jobs, Matching, and Applying (Weeks 10 to 12)
 
+> **Status (1 December 2026):** the placement-cell slice is implemented on `/college/placements` and the `/api/v1/college/placements` routes: create, edit, close/reopen, search and filters, applicant list, status updates, mark placed, and the college placement overview. The match engine, recompute triggers, student job search, save, apply, withdraw, and "My applications" are still to build. This phase is in progress, not complete.
+
 **Tasks**
 - Placement cell: create, edit, close jobs and internships (employer name, domain, skills, minimum score, graduation year, location, work mode, deadline).
 - Match engine in the worker: score each eligible job per student (domain 30%, skills 25%, performance 20%, progress 15%, eligibility and preferences 10%) and store reasons.

@@ -48,7 +48,7 @@ New colleges are checked by the platform team before they are activated (a small
 - **Student progress view**: see how students are performing and improving, by department, year, or individual.
 - **Video upload**: publish lecture videos and notes organised by subject and course.
 - **Library management**: a dedicated Library section where the college adds books, edits details, updates stock, imports many books from a CSV file, and issues and returns books (see College Library Portal below).
-- **Placement cell tools**: post jobs and internships, see who applied, update each application's status, and mark students as placed.
+- **Placement cell tools**: a live placement board where the college publishes jobs and internships, searches and filters drives, closes or reopens them, reviews applicants, updates each application's status, marks students as placed, and exports the visible drives (see Placement Module below).
 - **Announcements**: post notices and upcoming placement drives.
 
 ## Smart Job Matching
@@ -105,6 +105,24 @@ Each college manages its own library from the **Library** section of the college
 | History | A log of every stock change and who made it |
 
 Students then see the updated status straight away: **In stock** (with copies available) or **Out of stock**.
+
+## Placement Module
+
+The placement cell works from `/college/placements`. The board is built from live `Opportunity` and `Application` records for the signed-in staff member's college, not sample data.
+
+| Feature | Description |
+|---------|-------------|
+| Board | Open, closed, and all tabs with counts; four summary cards; application funnel |
+| Search | By role, employer, or domain, combined with the selected tab |
+| Publish a drive | Employer, title, type, description, domain, skills, minimum score, graduation year, location, work mode, pay, deadline, and link |
+| Close or reopen | Change a drive's open state from its card |
+| Applicants | Right-hand drawer with student details, match score at apply, cover note, and applied date |
+| Status updates | Applied, Shortlisted, Interview, Offered, Rejected, and Joined; the student receives an in-app notification |
+| Mark placed | Sets the application to Joined and updates the placement figures |
+| Export | Download the drives currently visible as a CSV file |
+| Expiry | A drive past its deadline is labelled Expired and counted as closed |
+
+Only the placement officer and college admin can publish, close, or change a status. Other college staff can view the board. The full behaviour, API list, and verification notes are in [`docs/placements.md`](docs/placements.md).
 
 ## How It Works
 
@@ -208,7 +226,7 @@ A college can also upload a **list of valid Student IDs** (CSV). A student whose
 
 ## Status
 
-Concept and planning stage.
+In development. The account and role foundation, college library portal, and the college placement workspace are implemented; the student screens, job match engine, and apply flow are in progress. Email delivery and launch hardening are still ahead. Progress is tracked in `Tracker.md`, and the placement feature is documented in `docs/placements.md`.
 
 ## License
 

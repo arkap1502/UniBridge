@@ -358,6 +358,15 @@ if (!student) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
 - Job titles and descriptions are shown as plain text; `info_url` must be `https:` and is shown as a link only, never fetched by the server.
 - Search and apply endpoints are rate limited; status changes and applications are written to `audit_logs`.
 
+**Implemented placement controls (1 December 2026).**
+
+- Every `/api/v1/college/*` placement route calls `requireCollegeSession`. Reads use the `collegeRead` limit; writes use `collegeWrite` and additionally require the `PLACEMENT` or `COLLEGE_ADMIN` role through `PLACEMENT_ROLES`. `FACULTY` and `LIBRARIAN` can view the board but cannot publish, close, or change a status.
+- `POST`, `PATCH`, and the application update all call `assertCsrf` before the session check and parse the body with a Zod schema (`opportunitySchema`, `opportunityUpdateSchema`, `applicationStatusSchema`). JSON bodies are size-capped by the shared request helper.
+- The college id comes from `requireCollegeSession`, never from the request. `updateDrive`, `listApplicants`, and `setApplicationStatus` all use `findFirst({ id, collegeId })`-style scoping, so another college's id returns 404.
+- A staff member cannot move a `WITHDRAWN` application; the service returns 409 `APPLICATION_WITHDRAWN`.
+- Publishing writes `college.placement.created`, editing or closing writes `college.placement.updated`, and a status change writes `college.application.status_changed`, each with the actor and target id. Status changes also create the student's in-app notification in the same request.
+- The board only counts a drive as open when `is_open` is true and `apply_by` is null or today or later, so an expired drive cannot inflate the placement statistics.
+
 ## 7. Malware and Ransomware
 
 **Defences**

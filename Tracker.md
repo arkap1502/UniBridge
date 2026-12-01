@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Started | (fill in) |
-| Current phase | Phase 0 |
-| Overall status | Not started |
-| Last updated | (fill in) |
+| Started | 2026-11-24 |
+| Current phase | Phase 4 (in progress) |
+| Overall status | In development |
+| Last updated | 2026-12-01 |
 
 **Legend:** `[ ]` not started, `[~]` in progress, `[x]` done, `[!]` blocked
 
@@ -21,7 +21,7 @@
 | 1 | Accounts and security core | In progress | Weeks 2-3 | |
 | 2 | Student features | Not started | Weeks 4-6 | |
 | 3 | College features | Not started | Weeks 7-9 | |
-| 4 | Jobs, matching, and applying | Not started | Weeks 10-12 | |
+| 4 | Jobs, matching, and applying | In progress | Weeks 10-12 | Placement cell and college placement overview live; match engine and student apply flow pending |
 | 5 | Notifications, hardening, launch | Not started | Weeks 13-14 | |
 
 ## 2. Task Checklist
@@ -102,6 +102,8 @@
 - [x] Placement cell applicants page
 - [x] Status updates and mark placed
 - [x] Placement overview for the college
+- [x] Placement board search, open/closed filters, and CSV export
+- [x] Expired-drive handling and live placement counts on `/college`
 - [ ] Test: personal traits are never used in matching
 - [ ] Eligibility and ownership checks on apply, withdraw, status change
 

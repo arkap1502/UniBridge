@@ -7,6 +7,8 @@
 
 > The stack below is a recommended default. Swapping a piece (for example Express for Flask or Django) is fine as long as the rules in `UniBridge_security.md` and `UniBridge_Rules.md` are still met.
 
+> **Current build (1 December 2026).** The repository is a single Next.js 15 app using the App Router. Server code and the versioned API live in `src/app/api/v1/**/route.ts` and `src/lib/**`, not in a separate Express service or the `apps/*` monorepo layout drawn below. That layout remains the long-term target if the API is split out; the security and validation rules are unchanged. The placement endpoints are documented in `docs/placements.md`.
+
 ---
 
 ## 1. Architecture Overview
@@ -84,6 +86,8 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 - **RBAC:** roles are `STUDENT`, `COLLEGE_ADMIN`, `FACULTY`, `PLACEMENT`, `LIBRARIAN`, and the internal `PLATFORM_ADMIN` (platform team). A middleware checks the role, and the service layer checks ownership (for example, a faculty member can only see students of their own college).
 - **Approval states:** colleges start as `PENDING` and cannot use the platform until the platform team approves them; students stay unapproved until their college confirms them.
 
+> **Current build (1 December 2026).** Sessions are opaque tokens stored hashed in PostgreSQL (`sessions`), not Redis. Password hashing uses Argon2id, CSRF uses a double-submit token plus an origin check, and every `/api/v1/college/*` route passes through `requireCollegeSession` with a role list and a per-staff rate limit. The Redis-backed session store and shared queue are still planned.
+
 ## 5. API Design
 
 - REST over HTTPS, JSON, base path `/api/v1`.
@@ -129,14 +133,17 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 | Applications | `POST /jobs/:id/apply` | Student | Apply with resume and note |
 | Applications | `GET /applications/me` | Student | My applications |
 | Applications | `POST /applications/:id/withdraw` | Student | Withdraw |
-| Placement | `POST /placement/jobs`, `PATCH /placement/jobs/:id`, `POST /placement/jobs/:id/close` | Placement officer | Post, edit, close |
-| Placement | `GET /placement/jobs/:id/applicants` | Placement officer | Applicants with score and match % |
-| Placement | `PATCH /placement/applications/:id/status` | Placement officer | Update status; student is notified |
-| Placement | `POST /placement/applications/:id/placed` | Placement officer | Mark placed |
+| Placement | `GET /college/placements?q=&status=` | Any college staff | Board: drives, counts, and application funnel |
+| Placement | `POST /college/placements` | Placement officer, college admin | Publish a job or internship |
+| Placement | `PATCH /college/placements/:id` | Placement officer, college admin | Edit a drive, or close and reopen it |
+| Placement | `GET /college/placements/:id/applicants` | Any college staff | Applicants with score and match % |
+| Placement | `PATCH /college/applications/:id` | Placement officer, college admin | Update status or mark placed; student is notified |
 | Back-office | `GET /backoffice/colleges/pending`, `POST /backoffice/colleges/:id/approve` | Platform team | Approve colleges (internal) |
 | College | `GET /college/students`, `PATCH /college/students/:id` | College admin | Approve or remove students |
 | College | `GET /college/analytics` | College | Progress reports |
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read` | Any | In-app notices |
+
+> **Implemented route grouping (1 December 2026).** The first build versioned everything under `/api/v1`, so the placement endpoints live under `/college/*` rather than the `/placement/*` grouping in the original plan. College ownership always comes from the staff session, not from the URL. See `docs/placements.md` for the request and response shapes.
 
 ## 6. Key Technical Designs
 
@@ -177,6 +184,8 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 4. The placement officer sees applicants with resume, score, and match percentage.
 5. The placement officer updates the status (Shortlisted, Interview, Offered, Joined, Rejected); the student is notified. The student can withdraw before an offer.
 6. Every apply, withdraw, and status change is written to the audit log.
+
+**Current implementation (1 December 2026).** The placement side of this flow is live. `/college/placements` renders a server-side board from `getPlacementBoard`, which reads `Opportunity` and `Application` rows for the signed-in staff member's college. The board supports `q` search over title, employer, and domain, plus `OPEN` and `CLOSED` filters where a drive counts as open only while `isOpen` is true and its `applyBy` date has not passed. Publishing, closing, reopening, and status changes call the `/api/v1/college/*` endpoints listed above; every write requires a CSRF token and one of the `PLACEMENT` or `COLLEGE_ADMIN` roles. Marking a student placed sets the application to `JOINED`, writes an in-app notification, and records `college.application.status_changed` in the audit log. A withdrawn application cannot be moved by staff (409 `APPLICATION_WITHDRAWN`). The student-facing job list, apply flow, and match engine are separate work that the placement screens will read from.
 
 ### 6.6 Notifications
 - Events (approval, new matched job, application update) create a notification row and queue an email.

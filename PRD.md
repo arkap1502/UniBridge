@@ -162,6 +162,8 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | PLC-05 | Mark a student as placed | M |
 | PLC-06 | Bulk import of openings from CSV with preview | C |
 
+> **Implementation status (1 December 2026):** PLC-01 to PLC-05 are live on `/college/placements`. The board lists real drives, supports search and open/closed filters, publishes a drive, closes and reopens it, opens an applicant drawer, updates each application's status, and marks a student placed. PLC-06 (CSV import) is not built. The screens and API rules are documented in `docs/placements.md`.
+
 ### 6.4.2 College Library Management
 
 | ID | Requirement | Priority |
