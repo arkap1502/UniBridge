@@ -29,3 +29,12 @@ request body. `getPlacementBoard` filters every opportunity by that id, and both
 drive id from another college receives a 404 rather than a partial view. Applicants are loaded
 through the drive's own id, so the same rule protects the student rows.
 
+
+## 3. The board query
+
+The page calls `getPlacementBoard(collegeId, filters)` on the server. The function reads
+up to 50 opportunities with only the fields the board needs, plus the status of each application.
+Drives are ordered by open state first, then by the nearest deadline, then by creation time, so the
+next action sits at the top. The query is bounded because the screen is a working desk, not an
+archive; older drives remain in the database for reporting.
+
