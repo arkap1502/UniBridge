@@ -57,6 +57,11 @@ const statusTone: Record<string, { tone: Tone; dot: string }> = {
   Ended: { tone: "red", dot: "bg-danger" },
   Verified: { tone: "green", dot: "bg-positive" },
   "In review": { tone: "blue", dot: "bg-[#1d4ed8]" },
+  Joined: { tone: "green", dot: "bg-positive" },
+  Withdrawn: { tone: "grey", dot: "bg-slate-ink" },
+  Open: { tone: "green", dot: "bg-positive" },
+  Closed: { tone: "grey", dot: "bg-slate-ink" },
+  Expired: { tone: "amber", dot: "bg-amber" },
 };
 
 /** API enums arrive as UPPER_SNAKE; screens show them as short labels. */
@@ -70,6 +75,12 @@ const statusLabels: Record<string, string> = {
   NEEDS_HELP: "Needs help",
   ON_TRACK: "On track",
   PLACEMENT_READY: "Placement ready",
+  APPLIED: "Applied",
+  SHORTLISTED: "Shortlisted",
+  INTERVIEW: "Interview",
+  OFFERED: "Offered",
+  JOINED: "Joined",
+  WITHDRAWN: "Withdrawn",
 };
 
 export function StatusPill({ status, className }: { status: string; className?: string }) {
