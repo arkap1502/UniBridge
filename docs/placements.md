@@ -10,3 +10,13 @@
 The placement cell publishes drives, reviews applicants and records outcomes without leaving the
 college dashboard. This document records what the screens do, which records they read and write,
 and the rules the server enforces.
+
+## 1. Who can use the workspace
+
+Every college screen is staff-only: `requireStaff` sends a signed-in student back to
+`/dashboard`. Inside the workspace, `PLACEMENT_ROLES` (`COLLEGE_ADMIN` and `PLACEMENT`) may
+publish drives, close them and move applications. `FACULTY` and `LIBRARIAN` can open the same
+page and see the board, but the publish form and the close and status controls are replaced with a
+short note. The API repeats the role check, so hiding a button is convenience and never the
+control.
+
