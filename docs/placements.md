@@ -232,3 +232,12 @@ applicant drawer says "Loading applicantsâ€¦" while the request is open, sho
 when no one has applied, and prints inline errors without discarding rows already loaded. Failures
 in the publish form keep the typed values so the officer does not retype a description.
 
+
+## 25. Accessibility
+
+The applicant drawer uses `role="dialog"`, `aria-modal`, a labelled heading and a close
+button with an explicit label. Escape closes it. Search inputs, the publish fields and the status
+select all have labels; the status select also has a screen-reader-only label naming the student.
+Status is never communicated by colour alone. The remaining gap is a full focus trap and returning
+focus to the button that opened the drawer.
+
