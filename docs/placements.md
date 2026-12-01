@@ -204,3 +204,13 @@ role, and the link sends the student to `/applications`. Notifications are writt
 request as the application update, so a success response means both rows exist. Email delivery is a
 separate concern and is not attempted from this path.
 
+
+## 22. Audit logging
+
+Three sensitive actions write to the audit log: publishing a drive
+(`college.placement.created`), updating one (`college.placement.updated`) and changing an
+application status (`college.application.status_changed`). Each entry records the actor, the target
+id, a short detail such as the changed field list or the old and new status, and a success outcome.
+The audit table is append-only by database permission, so the history cannot be edited from the
+application.
+
