@@ -116,3 +116,12 @@ the first readable message next to the form. JSON bodies are capped at 32 KiB an
 JSON content type. Internal errors are logged on the server and reach the browser only as a
 generic message, so SQL details and stack traces never appear in the UI.
 
+
+## 12. Write protection
+
+Every state-changing call passes through the same sequence: CSRF token check,
+same-origin check, session and role check, Zod validation, then the service. Reads use the
+`collegeRead` limit, writes use `collegeWrite`, and search uses its own bucket. The client fetches a
+CSRF token once per page, retries once if a rotated secret produces `CSRF_INVALID`, and never stores
+the token in local storage.
+
