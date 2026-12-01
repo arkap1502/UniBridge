@@ -89,3 +89,12 @@ unrelated totals. Rejected and withdrawn applications are deliberately left out 
 they are outcomes, not stages. When there are no applications, every bar is zero-width and the
 panel still renders, which makes an empty term look empty rather than broken.
 
+
+## 9. Required drive fields
+
+A new drive needs four fields before the server accepts it: the role title (3 to 120
+characters), the employer name (2 to 120), the type (`JOB` or `INTERNSHIP`) and a description of at
+least 20 characters. The description limit is 4,000 characters, enough for responsibilities,
+eligibility and process notes without turning the card into a document. The form marks the same
+fields required in the browser, but the shared Zod schema is the authority.
+
