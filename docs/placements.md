@@ -80,3 +80,12 @@ is excluded from the open-drive card and from the Open tab. It remains visible u
 Closed, where the placement cell can reopen it by extending the deadline or closing it properly.
 The college overview only shows drives that are both open and unexpired.
 
+
+## 8. The application funnel
+
+The funnel panel shows Applied, Shortlisted, Interview, Offered and Joined. Each bar is
+drawn relative to the Applied count, so the shape reads as a conversion path rather than five
+unrelated totals. Rejected and withdrawn applications are deliberately left out of the funnel:
+they are outcomes, not stages. When there are no applications, every bar is zero-width and the
+panel still renders, which makes an empty term look empty rather than broken.
+
