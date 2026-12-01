@@ -1,5 +1,7 @@
 import "server-only";
 
+import { Prisma } from "@prisma/client";
+
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/auth/audit";
 import { ApiError } from "@/lib/http";
@@ -7,6 +9,7 @@ import { daysBetween, shortDate, startOfDay } from "@/lib/student/dates";
 import type {
   OpportunityInput,
   OpportunityUpdateInput,
+  PlacementQuery,
 } from "@/lib/validation/college";
 
 export type DriveRow = {
@@ -28,20 +31,60 @@ export type DriveRow = {
 };
 
 export type PlacementBoard = {
-  stats: { openDrives: number; applicationsThisWeek: number; shortlisted: number; offers: number };
+  stats: {
+    openDrives: number;
+    applicationsThisWeek: number;
+    shortlisted: number;
+    offers: number;
+    placed: number;
+  };
+  counts: { open: number; closed: number; total: number };
   drives: DriveRow[];
   funnel: { label: string; status: string; count: number }[];
 };
 
 const FUNNEL_STATUSES = ["APPLIED", "SHORTLISTED", "INTERVIEW", "OFFERED", "JOINED"] as const;
 
-export async function getPlacementBoard(collegeId: string): Promise<PlacementBoard> {
+function driveWhereFor(collegeId: string, filters: PlacementQuery): Prisma.OpportunityWhereInput {
+  const today = startOfDay();
+  const where: Prisma.OpportunityWhereInput = { collegeId };
+  const and: Prisma.OpportunityWhereInput[] = [];
+
+  if (filters.q) {
+    and.push({
+      OR: [
+        { title: { contains: filters.q, mode: "insensitive" } },
+        { employerName: { contains: filters.q, mode: "insensitive" } },
+        { domain: { contains: filters.q, mode: "insensitive" } },
+      ],
+    });
+  }
+  if (filters.status === "OPEN") {
+    and.push({
+      isOpen: true,
+      OR: [{ applyBy: null }, { applyBy: { gte: today } }],
+    });
+  }
+  if (filters.status === "CLOSED") {
+    and.push({
+      OR: [{ isOpen: false }, { applyBy: { lt: today } }],
+    });
+  }
+  if (and.length > 0) where.AND = and;
+
+  return where;
+}
+
+export async function getPlacementBoard(
+  collegeId: string,
+  filters: PlacementQuery = {},
+): Promise<PlacementBoard> {
   const today = startOfDay();
   const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-  const [drives, applicationsThisWeek, funnel] = await Promise.all([
+  const [drives, applicationsThisWeek, funnel, openCount, closedCount] = await Promise.all([
     prisma.opportunity.findMany({
-      where: { collegeId },
+      where: driveWhereFor(collegeId, filters),
       orderBy: [{ isOpen: "desc" }, { applyBy: "asc" }, { createdAt: "desc" }],
       take: 50,
       include: { applications: { select: { status: true } } },
@@ -53,6 +96,19 @@ export async function getPlacementBoard(collegeId: string): Promise<PlacementBoa
       by: ["status"],
       where: { opportunity: { collegeId } },
       _count: { _all: true },
+    }),
+    prisma.opportunity.count({
+      where: {
+        collegeId,
+        isOpen: true,
+        OR: [{ applyBy: null }, { applyBy: { gte: today } }],
+      },
+    }),
+    prisma.opportunity.count({
+      where: {
+        collegeId,
+        OR: [{ isOpen: false }, { applyBy: { lt: today } }],
+      },
     }),
   ]);
 
@@ -88,11 +144,13 @@ export async function getPlacementBoard(collegeId: string): Promise<PlacementBoa
 
   return {
     stats: {
-      openDrives: rows.filter((row) => row.isOpen).length,
+      openDrives: openCount,
       applicationsThisWeek,
-      shortlisted: rows.reduce((sum, row) => sum + row.shortlisted, 0),
-      offers: rows.reduce((sum, row) => sum + row.offered, 0),
+      shortlisted: funnelCounts.get("SHORTLISTED") ?? 0,
+      offers: (funnelCounts.get("OFFERED") ?? 0) + (funnelCounts.get("JOINED") ?? 0),
+      placed: funnelCounts.get("JOINED") ?? 0,
     },
+    counts: { open: openCount, closed: closedCount, total: openCount + closedCount },
     drives: rows,
     funnel: FUNNEL_STATUSES.map((status) => ({
       label: labels[status],
