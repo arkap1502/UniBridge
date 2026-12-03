@@ -1,16 +1,40 @@
 import "server-only";
 
+import nodemailer, { type Transporter } from "nodemailer";
+
 import { env } from "@/lib/env";
 
 type Mail = { to: string; subject: string; text: string };
+
+let smtpTransporter: Transporter | null = null;
+
+/** Created once per process; nodemailer pools the underlying connection. */
+function getSmtpTransporter(): Transporter {
+  if (smtpTransporter) return smtpTransporter;
+  if (!env.smtpHost) {
+    throw new Error("MAIL_TRANSPORT=smtp needs SMTP_HOST.");
+  }
+
+  smtpTransporter = nodemailer.createTransport({
+    host: env.smtpHost,
+    port: env.smtpPort,
+    secure: env.smtpSecure,
+    ...(env.smtpUser
+      ? { auth: { user: env.smtpUser, pass: env.smtpPass ?? "" } }
+      : {}),
+  });
+
+  return smtpTransporter;
+}
 
 /**
  * Transactional email goes through this single seam.
  *
  * - "console" prints to the server log (development only).
  * - "resend" sends through Resend's HTTP API; no SDK dependency is needed.
+ * - "smtp" sends through any SMTP server (Gmail, Mailtrap, Zoho, ...).
  *
- * Add another branch here (SES, SMTP, ...) without touching any caller.
+ * Add another branch here (SES, ...) without touching any caller.
  */
 async function deliver(mail: Mail): Promise<void> {
   if (env.mailTransport === "console") {
@@ -40,6 +64,16 @@ async function deliver(mail: Mail): Promise<void> {
     if (!response.ok) {
       throw new Error(`Resend rejected the email (${response.status}): ${await response.text()}`);
     }
+    return;
+  }
+
+  if (env.mailTransport === "smtp") {
+    await getSmtpTransporter().sendMail({
+      from: env.mailFrom,
+      to: mail.to,
+      subject: mail.subject,
+      text: mail.text,
+    });
     return;
   }
 

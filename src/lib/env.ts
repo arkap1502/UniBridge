@@ -14,6 +14,11 @@ function readSecret(): string {
 
 const isProd = process.env.NODE_ENV === "production";
 
+function readSmtpPort(): number {
+  const value = Number(process.env.SMTP_PORT ?? "587");
+  return Number.isInteger(value) && value > 0 && value < 65536 ? value : 587;
+}
+
 export const env = {
   isProd,
   appUrl: (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, ""),
@@ -22,6 +27,12 @@ export const env = {
   mailFrom: process.env.MAIL_FROM ?? "UniBridge <no-reply@unibridge.local>",
   /** Set when MAIL_TRANSPORT=resend. */
   resendApiKey: process.env.RESEND_API_KEY ?? null,
+  /** Set when MAIL_TRANSPORT=smtp. Auth is optional for local relays. */
+  smtpHost: process.env.SMTP_HOST ?? null,
+  smtpPort: readSmtpPort(),
+  smtpSecure: process.env.SMTP_SECURE === "true",
+  smtpUser: process.env.SMTP_USER ?? null,
+  smtpPass: process.env.SMTP_PASS ?? null,
   /** Development-only: surfaces email links in the UI instead of sending mail. */
   devLinkPreview: !isProd && process.env.DEV_LINK_PREVIEW !== "false",
   /**
