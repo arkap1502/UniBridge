@@ -20,6 +20,8 @@ export const env = {
   sessionSecret: readSecret(),
   mailTransport: process.env.MAIL_TRANSPORT ?? "console",
   mailFrom: process.env.MAIL_FROM ?? "UniBridge <no-reply@unibridge.local>",
+  /** Set when MAIL_TRANSPORT=resend. */
+  resendApiKey: process.env.RESEND_API_KEY ?? null,
   /** Development-only: surfaces email links in the UI instead of sending mail. */
   devLinkPreview: !isProd && process.env.DEV_LINK_PREVIEW !== "false",
   /**

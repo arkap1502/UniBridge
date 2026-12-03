@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { ResendVerificationForm } from "@/components/auth/resend-verification-form";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { RequestError, postJson } from "@/lib/client/api";
@@ -65,20 +66,16 @@ export function VerifyEmailClient({ token }: { token: string | null }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <Alert tone="error">{message}</Alert>
       <p className="text-[12.5px] leading-relaxed text-slate-ink">
-        Links expire after 30 minutes and work once. If yours has expired, request a password reset
-        to confirm your email, or register again with the same address.
+        Links expire after 30 minutes and work once. Enter the email you registered with and we will
+        send a fresh link.
       </p>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Link href="/login" className="sm:flex-1">
-          <Button variant="secondary">Back to sign in</Button>
-        </Link>
-        <Link href="/register" className="sm:flex-1">
-          <Button variant="secondary">Register again</Button>
-        </Link>
-      </div>
+      <ResendVerificationForm />
+      <Link href="/register">
+        <Button variant="secondary">Register again</Button>
+      </Link>
     </div>
   );
 }

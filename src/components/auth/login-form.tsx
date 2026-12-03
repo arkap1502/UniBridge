@@ -220,6 +220,13 @@ export function LoginForm({
         </Link>
       </p>
 
+      <p className="text-center text-[12.5px] text-slate-ink">
+        Waiting for your verification email?{" "}
+        <Link href="/verify-email/resend" className="font-semibold text-teal-deep hover:underline">
+          Resend the link
+        </Link>
+      </p>
+
       <details className="group rounded-xl border border-line bg-mist/60 px-3.5 py-3 text-[12.5px] text-slate-ink">
         <summary className="cursor-pointer list-none font-semibold text-ink marker:hidden">
           <span className="inline-flex w-full items-center justify-between gap-2">

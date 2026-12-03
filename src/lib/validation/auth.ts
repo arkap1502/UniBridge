@@ -176,6 +176,8 @@ export const verifyEmailSchema = z.object({
   token: z.string().trim().min(16, "This verification link is not valid.").max(200),
 });
 
+export const resendVerificationSchema = z.object({ email });
+
 export const forgotPasswordSchema = z.object({ email });
 
 export const resetPasswordSchema = z

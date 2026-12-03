@@ -5,14 +5,44 @@ import { env } from "@/lib/env";
 type Mail = { to: string; subject: string; text: string };
 
 /**
- * Transactional email goes through this single seam. The development transport
- * prints to the server log; plug a provider (Resend, SES, ...) in here later.
+ * Transactional email goes through this single seam.
+ *
+ * - "console" prints to the server log (development only).
+ * - "resend" sends through Resend's HTTP API; no SDK dependency is needed.
+ *
+ * Add another branch here (SES, SMTP, ...) without touching any caller.
  */
 async function deliver(mail: Mail): Promise<void> {
   if (env.mailTransport === "console") {
     console.info(`\n--- UniBridge email (console transport) ---\nTo: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}\n-------------------------------------------\n`);
     return;
   }
+
+  if (env.mailTransport === "resend") {
+    if (!env.resendApiKey) {
+      throw new Error("MAIL_TRANSPORT=resend needs RESEND_API_KEY.");
+    }
+
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: env.mailFrom,
+        to: [mail.to],
+        subject: mail.subject,
+        text: mail.text,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Resend rejected the email (${response.status}): ${await response.text()}`);
+    }
+    return;
+  }
+
   throw new Error(`Unsupported MAIL_TRANSPORT: ${env.mailTransport}`);
 }
 

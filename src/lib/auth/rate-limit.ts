@@ -77,6 +77,8 @@ export const LIMITS = {
   forgotPerIp: { limit: 5, windowMs: 60 * 60 * 1000 },
   resetPerIp: { limit: 10, windowMs: 60 * 60 * 1000 },
   verifyPerIp: { limit: 20, windowMs: 60 * 60 * 1000 },
+  resendVerifyPerIp: { limit: 5, windowMs: 60 * 60 * 1000 },
+  resendVerifyPerAddress: { limit: 3, windowMs: 60 * 60 * 1000 },
   lookupPerIp: { limit: 20, windowMs: 60 * 60 * 1000 },
   /** Student API: cheap reads, writes and the heavier search/match endpoints. */
   studentRead: { limit: 120, windowMs: 60 * 1000 },
