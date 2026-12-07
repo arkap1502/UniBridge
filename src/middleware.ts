@@ -40,13 +40,18 @@ export function middleware(request: NextRequest) {
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("content-security-policy", csp);
 
+  // Only the call room needs the devices: denying them everywhere else makes
+  // the browser report a permanent block, so the prompt never appears there.
+  const needsDevices = pathname.startsWith("/meet/");
+  const devices = needsDevices ? "camera=(self), microphone=(self)" : "camera=(), microphone=()";
+
   const response = NextResponse.next({ request: { headers: requestHeaders } });
 
   response.headers.set("content-security-policy", csp);
   response.headers.set("x-content-type-options", "nosniff");
   response.headers.set("x-frame-options", "DENY");
   response.headers.set("referrer-policy", "strict-origin-when-cross-origin");
-  response.headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
+  response.headers.set("permissions-policy", `${devices}, geolocation=()`);
   response.headers.set("cross-origin-opener-policy", "same-origin");
   response.headers.set("cross-origin-resource-policy", "same-origin");
   response.headers.set("x-permitted-cross-domain-policies", "none");
