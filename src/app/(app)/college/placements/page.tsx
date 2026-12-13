@@ -9,8 +9,9 @@ import {
 } from "@/components/app/college-placements";
 import { Icon } from "@/components/app/icons";
 import { Badge, Panel, PanelHeader, Progress, StatCard } from "@/components/app/ui";
+import { EmployerVerificationList } from "@/components/app/employer-verification";
 import { PLACEMENT_ROLES } from "@/lib/college/access";
-import { getPlacementBoard } from "@/lib/college/placements";
+import { getPlacementBoard, listEmployers } from "@/lib/college/placements";
 import { placementQuerySchema, type PlacementQuery } from "@/lib/validation/college";
 import { requireStaff } from "@/lib/viewer";
 
@@ -40,7 +41,11 @@ export default async function CollegePlacementsPage({
   const parsed = placementQuerySchema.safeParse(flat);
   const filters: PlacementQuery = parsed.success ? parsed.data : {};
 
-  const board = await getPlacementBoard(viewer.context.college?.id ?? "", filters);
+  const collegeId = viewer.context.college?.id ?? "";
+  const [board, employers] = await Promise.all([
+    getPlacementBoard(collegeId, filters),
+    listEmployers(collegeId),
+  ]);
   const canManage = (PLACEMENT_ROLES as readonly string[]).includes(viewer.context.user.role);
   const filtered = Boolean(filters.q || filters.status);
 
@@ -237,6 +242,11 @@ export default async function CollegePlacementsPage({
                 Every status change here sends the student a notification.
               </li>
             </ul>
+          </Panel>
+
+          <Panel>
+            <SectionHeading title="Employers" className="mb-2" />
+            <EmployerVerificationList rows={employers} canManage={canManage} />
           </Panel>
 
           <Panel className="bg-ink text-white">

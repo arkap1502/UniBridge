@@ -22,6 +22,8 @@ export type JobFilters = {
   industry?: string;
   domain?: string;
   minMatch?: number;
+  /** Minimum annual salary in rupees. Roles without a salary are excluded. */
+  minSalary?: number;
   postedWithin?: number;
   deadline?: DeadlineFilter;
   saved?: boolean;
@@ -56,6 +58,8 @@ export type SearchJobRow = {
   recent: boolean;
   closingSoon: boolean;
   isOpen: boolean;
+  external: boolean;
+  externalUrl: string | null;
   saved: boolean;
   applied: boolean;
   applicationStatus: string | null;
@@ -98,6 +102,8 @@ const SELECT = {
   createdAt: true,
   infoUrl: true,
   isOpen: true,
+  source: true,
+  externalUrl: true,
   company: { select: { id: true, name: true, verified: true, industry: true } },
   savedBy: { select: { studentId: true } },
   applications: { select: { studentId: true, status: true } },
@@ -144,6 +150,9 @@ export function toSearchRow(job: JobRecord, context: Awaited<ReturnType<typeof b
     recent: ageDays <= 7,
     closingSoon: daysLeft !== null && daysLeft >= 0 && daysLeft <= 5,
     isOpen: job.isOpen && (daysLeft === null || daysLeft >= 0),
+    external: Boolean(job.source),
+    externalUrl:
+      job.externalUrl && /^https:\/\/[^\s]+$/i.test(job.externalUrl) ? job.externalUrl : null,
     saved: job.savedBy.some((row) => row.studentId === userId),
     applied: job.applications.some((row) => row.studentId === userId),
     applicationStatus: job.applications.find((row) => row.studentId === userId)?.status ?? null,
@@ -205,12 +214,46 @@ function whereFor(userId: string, collegeId: string, filters: JobFilters): Prism
     and.push({ company: { industry: { contains: filters.industry, mode: "insensitive" } } });
   }
   if (filters.verified) and.push({ company: { verified: true } });
+  if (filters.minSalary) {
+    and.push({
+      OR: [
+        { salaryMin: { gte: filters.minSalary } },
+        { salaryMax: { gte: filters.minSalary } },
+      ],
+    });
+  }
   if (filters.saved) and.push({ savedBy: { some: { studentId: userId } } });
   if (filters.postedWithin) {
     and.push({ createdAt: { gte: new Date(now - filters.postedWithin * 86_400_000) } });
   }
 
   return { AND: and };
+}
+
+/** Every scored row for the filters, with no page slice. Callers that need
+ * pagination use `searchJobs`; the career services use this directly. */
+export async function scanJobs(
+  userId: string,
+  collegeId: string,
+  filters: JobFilters = {},
+): Promise<SearchJobRow[]> {
+  const [context, jobs] = await Promise.all([
+    buildMatchContext(userId, collegeId),
+    prisma.opportunity.findMany({
+      where: whereFor(userId, collegeId, filters),
+      orderBy: { createdAt: "desc" },
+      take: MAX_SCAN,
+      select: SELECT,
+    }),
+  ]);
+
+  const rows = jobs.map((job) => toSearchRow(job, context, userId));
+  return rows.sort((a, b) => {
+    if (a.isOpen !== b.isOpen) return a.isOpen ? -1 : 1;
+    if (a.match.eligible !== b.match.eligible) return a.match.eligible ? -1 : 1;
+    if (b.match.score !== a.match.score) return b.match.score - a.match.score;
+    return b.postedOn.localeCompare(a.postedOn);
+  });
 }
 
 export async function searchJobs(

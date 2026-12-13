@@ -36,6 +36,15 @@ export const env = {
   /** Development-only: surfaces email links in the UI instead of sending mail. */
   devLinkPreview: !isProd && process.env.DEV_LINK_PREVIEW !== "false",
   /**
+   * Shared secret for the scheduled runners (job alerts, external feed sync).
+   * Unset means the endpoints stay closed.
+   */
+  cronSecret: process.env.CRON_SECRET ?? null,
+  /** Licensed job feed. Without these values the sync reports "not configured". */
+  jobFeedProvider: process.env.JOB_FEED_PROVIDER ?? null,
+  jobFeedUrl: process.env.JOB_FEED_URL ?? null,
+  jobFeedApiKey: process.env.JOB_FEED_API_KEY ?? null,
+  /**
    * Temporary development switch: lets signed-out visitors open /dashboard so the
    * app screens can be built without a session. Never active in production.
    * Enable with DEV_AUTH_BYPASS=true in .env; unset or false for real auth.

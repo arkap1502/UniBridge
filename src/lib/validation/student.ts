@@ -168,6 +168,7 @@ export const jobQuerySchema = z.object({
   industry: optionalText(80),
   domain: optionalText(80),
   minMatch: z.coerce.number().int().min(0).max(100).optional(),
+  minSalary: z.coerce.number().int().min(0).max(100_000_000).optional(),
   postedWithin: z.coerce.number().int().refine((value) => [1, 7, 30].includes(value)).optional(),
   deadline: z.enum(["open", "soon", "closed"]).optional(),
   remote: z.enum(["true", "false"]).optional(),
@@ -204,6 +205,32 @@ export const jobReportSchema = z.object({
 
 export const applyJobSchema = z.object({
   coverNote: optionalText(1000),
+});
+
+/* ------------------------------------------------------------------ career */
+
+export const careerProfileSchema = z.object({
+  targetRoleIds: z
+    .array(z.string().trim().regex(/^[a-z0-9-]{2,80}$/, "Choose a role from the catalogue."))
+    .max(5, "Pick up to five target roles.")
+    .optional(),
+  goal: optionalText(300),
+  interests: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+});
+
+export type CareerProfileInput = z.infer<typeof careerProfileSchema>;
+
+export const roadmapGenerateSchema = z.object({
+  roleSlug: z.string().trim().regex(/^[a-z0-9-]{2,80}$/, "Choose a role from the catalogue."),
+});
+
+export const milestoneUpdateSchema = z.object({
+  status: z.enum(["NOT_STARTED", "IN_PROGRESS", "COMPLETED", "NEEDS_IMPROVEMENT"]),
+  evidence: optionalText(500),
+});
+
+export const careerRolesQuerySchema = z.object({
+  domain: optionalText(80),
 });
 
 /* ------------------------------------------------------------ notifications */

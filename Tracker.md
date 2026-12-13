@@ -248,3 +248,16 @@ Still open: load testing, full automated test suite, video upload/storage adapte
 - The match formula moved to `src/lib/student/match.ts` unchanged (30/25/20/15/10). Unit tests cover it and the parser.
 - Tests: `npm test` (11 passing). CI workflow runs typecheck, tests and build.
 - Still open: external job providers (no credentials, no adapter call site), employer self-service accounts, scheduled alert email (needs a cron with CRON_SECRET), salary filters beyond the stored range.
+
+## Build update — 2026-12-13 (career intelligence and roadmaps)
+
+- New career section: `/career` (dashboard), `/career/roles`, `/career/roles/[slug]`, `/career/roadmap`, `/career/skills`, `/career/insights`, `/career/profile`. A second nav group, "Career plan", links them.
+- Capability profile is computed on read from resume, projects, certificates, daily-test topics and finished lessons. A declared skill is labelled differently from a demonstrated one. Choosing a domain never counts as proof of a skill.
+- Recommendation groups: best match, almost qualified, prepare for, high-growth roles, alternative paths. Each row carries the reason and a labelled estimate.
+- Career catalogue: 33 roles across 8 domain families, stored in `career_roles`, with 3 cited sources and 29 checked learning resources.
+- Roadmap generation writes versioned plans with 7 stages and 14 milestones. Regenerating archives the old version and copies completed milestones by title.
+- Readiness is a separate, documented score (30/15/20/15/10/10) from the job match percentage.
+- Cron endpoints exist for alerts (`POST /api/v1/internal/alerts/run`) and the external feed (`POST /api/v1/internal/jobs/sync`). Both stay closed until `CRON_SECRET` is set.
+- Salary filter added to job search; the drive form now collects employment type, experience level and salary range; placement staff can verify employers from `/college/placements`.
+- Tests: `npm test` (28 passing). Typecheck and production build pass.
+- Still open: external feed needs credentials, alert emails need a scheduler, mobile layout not viewed in a browser, no database integration tests for the career tables.

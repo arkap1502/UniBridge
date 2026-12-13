@@ -162,6 +162,10 @@ export function NewDriveForm({ canManage }: { canManage: boolean }) {
     const graduationYear = String(form.get("graduationYear") ?? "").trim();
     const applyBy = String(form.get("applyBy") ?? "").trim();
     const workMode = String(form.get("workMode") ?? "");
+    const employmentType = String(form.get("employmentType") ?? "");
+    const experienceLevel = String(form.get("experienceLevel") ?? "");
+    const salaryMin = String(form.get("salaryMin") ?? "").trim();
+    const salaryMax = String(form.get("salaryMax") ?? "").trim();
 
     setPending(true);
     setError(null);
@@ -178,6 +182,10 @@ export function NewDriveForm({ canManage }: { canManage: boolean }) {
         graduationYear: graduationYear ? Number(graduationYear) : undefined,
         location: String(form.get("location") ?? "").trim() || undefined,
         workMode: workMode || undefined,
+        employmentType: employmentType || undefined,
+        experienceLevel: experienceLevel || undefined,
+        salaryMin: salaryMin ? Number(salaryMin) : undefined,
+        salaryMax: salaryMax ? Number(salaryMax) : undefined,
         payText: String(form.get("payText") ?? "").trim() || undefined,
         applyBy: applyBy || undefined,
         infoUrl: String(form.get("infoUrl") ?? "").trim() || undefined,
@@ -285,6 +293,70 @@ export function NewDriveForm({ canManage }: { canManage: boolean }) {
             name="location"
             maxLength={120}
             placeholder="Kolkata"
+            className={cx(fieldClass, "mt-1")}
+          />
+        </div>
+        <div>
+          <label htmlFor="drive-employment" className={labelClass}>
+            Employment type
+          </label>
+          <select
+            id="drive-employment"
+            name="employmentType"
+            className={cx(fieldClass, "mt-1")}
+            defaultValue=""
+          >
+            <option value="">Match the type above</option>
+            <option value="FULL_TIME">Full-time</option>
+            <option value="PART_TIME">Part-time</option>
+            <option value="INTERNSHIP">Internship</option>
+            <option value="CONTRACT">Contract</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="drive-experience" className={labelClass}>
+            Experience level
+          </label>
+          <select
+            id="drive-experience"
+            name="experienceLevel"
+            className={cx(fieldClass, "mt-1")}
+            defaultValue=""
+          >
+            <option value="">Not stated</option>
+            <option value="INTERNSHIP">Internship</option>
+            <option value="FRESHER">Fresher</option>
+            <option value="ENTRY">Entry level</option>
+            <option value="ASSOCIATE">Associate</option>
+            <option value="MID">Mid-level</option>
+            <option value="SENIOR">Senior</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="drive-salary-min" className={labelClass}>
+            Salary from (₹ per year)
+          </label>
+          <input
+            id="drive-salary-min"
+            name="salaryMin"
+            type="number"
+            min={0}
+            step={1000}
+            placeholder="600000"
+            className={cx(fieldClass, "mt-1")}
+          />
+        </div>
+        <div>
+          <label htmlFor="drive-salary-max" className={labelClass}>
+            Salary up to (₹ per year)
+          </label>
+          <input
+            id="drive-salary-max"
+            name="salaryMax"
+            type="number"
+            min={0}
+            step={1000}
+            placeholder="900000"
             className={cx(fieldClass, "mt-1")}
           />
         </div>

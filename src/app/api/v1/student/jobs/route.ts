@@ -23,6 +23,7 @@ export async function GET(request: NextRequest) {
       industry: query.industry,
       domain: query.domain,
       minMatch: query.minMatch,
+      minSalary: query.minSalary,
       postedWithin: query.postedWithin,
       deadline: query.deadline,
       saved: query.saved === "true",

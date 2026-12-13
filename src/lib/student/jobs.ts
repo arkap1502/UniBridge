@@ -96,6 +96,9 @@ export type JobRow = {
   daysLeft: number | null;
   saved: boolean;
   applied: boolean;
+  /** True for a licensed feed role: the student applies on the employer site. */
+  external: boolean;
+  externalUrl: string | null;
   match: JobMatch;
 };
 
@@ -131,6 +134,8 @@ const JOB_SELECT = {
   experienceLevel: true,
   salaryMin: true,
   salaryMax: true,
+  source: true,
+  externalUrl: true,
   company: { select: { name: true, verified: true } },
   savedBy: { select: { studentId: true } },
   applications: { select: { studentId: true, status: true } },
@@ -153,6 +158,9 @@ function toRow(job: JobRecord, context: MatchContext, userId: string): JobDetail
     employer: job.company?.name ?? job.employerName,
     companyId: job.companyId,
     companyVerified: job.company?.verified ?? false,
+    external: Boolean(job.source),
+    externalUrl:
+      job.externalUrl && /^https:\/\/[^\s]+$/i.test(job.externalUrl) ? job.externalUrl : null,
     type: job.type,
     employmentType: job.employmentType,
     experienceLevel: job.experienceLevel,

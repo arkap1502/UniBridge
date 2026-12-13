@@ -27,11 +27,21 @@ const studentNav: readonly NavGroup[] = [
   {
     label: "Career",
     items: [
-      { label: "Jobs", href: "/jobs", icon: "briefcase", match: ["/jobs", "/companies"], badge: "5" },
+      { label: "Jobs", href: "/jobs", icon: "briefcase", match: ["/jobs", "/companies"] },
       { label: "Saved jobs", href: "/jobs/saved", icon: "star" },
       { label: "Applications", href: "/applications", icon: "clipboard" },
       { label: "Job alerts", href: "/jobs/alerts", icon: "bell" },
       { label: "Job preferences", href: "/jobs/preferences", icon: "sliders" },
+    ],
+  },
+  {
+    label: "Career plan",
+    items: [
+      { label: "Career dashboard", href: "/career", icon: "target" },
+      { label: "Career roles", href: "/career/roles", icon: "building" },
+      { label: "Roadmap", href: "/career/roadmap", icon: "layers" },
+      { label: "Skills", href: "/career/skills", icon: "chart" },
+      { label: "Career insights", href: "/career/insights", icon: "trending" },
     ],
   },
   {

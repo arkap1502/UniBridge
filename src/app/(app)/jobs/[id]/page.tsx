@@ -89,6 +89,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
               {job.experienceLevel ? <Badge tone="grey">{job.experienceLevel.toLowerCase()}</Badge> : null}
               {job.workMode ? <Badge tone="grey">{job.workMode}</Badge> : null}
               {job.applyByLabel ? <Badge tone="teal">Closes {job.applyByLabel}</Badge> : null}
+              {job.external ? <Badge tone="blue">External listing</Badge> : null}
               {job.isOpen ? <Badge tone="green">Open</Badge> : <Badge tone="red">Closed</Badge>}
             </div>
 
@@ -227,16 +228,42 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
             </div>
 
             <div className="mt-5 border-t border-line-soft pt-4">
-              <ApplyForm
-                jobId={job.id}
-                eligible={job.match.eligible}
-                applied={job.applied}
-                hasResume={Boolean(resume?.id)}
-              />
-              <p className="mt-2.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-ink">
-                <Icon name="shield" className="mt-0.5 h-3 w-3 shrink-0 text-teal" />
-                Your college placement cell is notified when you apply.
-              </p>
+              {job.external ? (
+                <>
+                  <p className="text-[11.5px] leading-relaxed text-slate-ink">
+                    This role comes from an external job feed. You apply on the employer&apos;s own
+                    site, so UniBridge cannot track it as sent.
+                  </p>
+                  {job.externalUrl ? (
+                    <a
+                      href={job.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 flex h-10 items-center justify-center gap-1.5 rounded-lg bg-ink px-4 text-[12.5px] font-semibold text-white transition hover:bg-ink-soft"
+                    >
+                      Open employer application
+                      <Icon name="arrowUpRight" className="h-3.5 w-3.5" />
+                    </a>
+                  ) : (
+                    <p className="mt-2 rounded-lg bg-amber-tint/60 px-3 py-2 text-[11.5px] text-[#92400e]">
+                      The employer link is not available. Ask your placement cell for the source.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <ApplyForm
+                    jobId={job.id}
+                    eligible={job.match.eligible}
+                    applied={job.applied}
+                    hasResume={Boolean(resume?.id)}
+                  />
+                  <p className="mt-2.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-ink">
+                    <Icon name="shield" className="mt-0.5 h-3 w-3 shrink-0 text-teal" />
+                    Your college placement cell is notified when you apply.
+                  </p>
+                </>
+              )}
             </div>
           </Panel>
 

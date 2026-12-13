@@ -111,6 +111,9 @@ model Student {
   jobAlerts     JobAlert[]
   jobPreference JobPreference?
   jobReports    JobReport[]
+  careerProfile StudentCareerProfile?
+  roadmaps      CareerRoadmap[]
+  readiness     CareerReadinessSnapshot[]
 
   @@unique([collegeId, rollNumber])
   @@index([collegeId, department, graduationYear])
@@ -587,6 +590,12 @@ model Opportunity {
   infoUrl        String?  @map("info_url")
   isOpen         Boolean  @default(true) @map("is_open")
   postedBy       String?  @map("posted_by")
+  /// Null for college-created roles. Set to the feed name for imported roles.
+  source         String?
+  externalId     String?  @map("external_id")
+  externalUrl    String?  @map("external_url")
+  /// When the feed was last checked for this role.
+  sourceVerifiedAt DateTime? @map("source_verified_at")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
 
@@ -595,6 +604,7 @@ model Opportunity {
   savedBy      SavedJob[]
   reports      JobReport[]
 
+  @@unique([source, externalId])
   @@index([collegeId, isOpen, domain, applyBy])
   @@index([collegeId, createdAt])
   @@index([companyId])
@@ -752,6 +762,152 @@ model JobReport {
   @@unique([opportunityId, studentId])
   @@index([status, createdAt])
   @@map("job_reports")
+}
+
+/* ------------------------------------------------------ career intelligence */
+
+/// A cited research source. Every market statement in the catalogue points here.
+/// A source is stored once and reused by every role that relies on it.
+model CareerTrendSource {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  publisher   String
+  url         String
+  publishedAt DateTime? @map("published_at") @db.Date
+  /// Geographic coverage, e.g. "Global" or "India".
+  scope       String
+  note        String?
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  roles CareerRole[]
+
+  @@map("career_trend_sources")
+}
+
+/// One catalogue entry per job role. Present demand is measured from live
+/// UniBridge postings; the future outlook is a qualitative reading of the
+/// linked source, never a made-up percentage.
+model CareerRole {
+  id             String   @id @default(uuid())
+  slug           String   @unique
+  name           String
+  domain         String
+  summary        String
+  entryPath      String?  @map("entry_path")
+  requiredSkills String[] @default([]) @map("required_skills")
+  softSkills     String[] @default([]) @map("soft_skills")
+  tools          String[] @default([])
+  certifications String[] @default([])
+  projects       String[] @default([])
+  education      String?
+  relatedRoles   String[] @default([]) @map("related_roles")
+  /// STRONG | MODERATE | LIMITED | UNKNOWN — from the source, not a number.
+  futureOutlook  String   @default("UNKNOWN") @map("future_outlook")
+  outlookNote    String?  @map("outlook_note")
+  outlookHorizon String?  @map("outlook_horizon")
+  sourceId       String?  @map("source_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  source       CareerTrendSource?       @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  roadmaps     CareerRoadmap[]
+  readiness    CareerReadinessSnapshot[]
+
+  @@index([domain])
+  @@map("career_roles")
+}
+
+/// Chosen target roles and goals. Never holds sensitive personal traits.
+model StudentCareerProfile {
+  studentId     String   @id @map("student_id")
+  targetRoleIds String[] @default([]) @map("target_role_ids")
+  interests     String[] @default([])
+  goal          String?
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  @@map("student_career_profiles")
+}
+
+/// A generated plan. Regenerating adds a new version and archives the old one,
+/// so completed work is never lost.
+model CareerRoadmap {
+  id          String   @id @default(uuid())
+  studentId   String   @map("student_id")
+  /// References `CareerRole.slug`, so a role rename in the catalogue is safe.
+  roleSlug    String   @map("role_slug")
+  version     Int      @default(1)
+  status      String   @default("ACTIVE")
+  horizonDays Int      @default(90) @map("horizon_days")
+  readinessAtCreation Int? @map("readiness_at_creation")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  student    Student            @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  role       CareerRole         @relation(fields: [roleSlug], references: [slug], onDelete: Cascade)
+  milestones RoadmapMilestone[]
+
+  @@unique([studentId, roleSlug, version])
+  @@index([studentId, status])
+  @@map("career_roadmaps")
+}
+
+model RoadmapMilestone {
+  id                 String    @id @default(uuid())
+  roadmapId          String    @map("roadmap_id")
+  stage              Int
+  position           Int
+  title              String
+  description        String
+  skills             String[]  @default([])
+  activity           String?
+  expectedResult     String?   @map("expected_result")
+  completionCriteria String?   @map("completion_criteria")
+  estimatedHours     Int?      @map("estimated_hours")
+  resourceSlug       String?   @map("resource_slug")
+  /// NOT_STARTED | IN_PROGRESS | COMPLETED | NEEDS_IMPROVEMENT
+  status             String    @default("NOT_STARTED")
+  evidence           String?
+  completedAt        DateTime? @map("completed_at")
+
+  roadmap CareerRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+
+  @@unique([roadmapId, position])
+  @@index([roadmapId, stage])
+  @@map("roadmap_milestones")
+}
+
+/// Real, checked learning resources. Links are only stored after a human check.
+model LearningResource {
+  id          String    @id @default(uuid())
+  slug        String    @unique
+  title       String
+  provider    String
+  topic       String
+  level       String    @default("BEGINNER")
+  url         String
+  free        Boolean?
+  description String?
+  verifiedAt  DateTime? @map("verified_at") @db.Date
+
+  @@index([topic])
+  @@map("learning_resources")
+}
+
+/// One readiness score per calculation, kept so progress can be compared.
+model CareerReadinessSnapshot {
+  id        String   @id @default(uuid())
+  studentId String   @map("student_id")
+  roleSlug  String   @map("role_slug")
+  score     Int
+  breakdown Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  student Student    @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  role    CareerRole @relation(fields: [roleSlug], references: [slug], onDelete: Cascade)
+
+  @@index([studentId, createdAt(sort: Desc)])
+  @@map("career_readiness_snapshots")
 }
 
 /* ----------------------------------------------------------- announcements */

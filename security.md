@@ -562,3 +562,16 @@ Keep a contact list: tech lead, hosting support, domain registrar, legal adviser
 - External URLs are only rendered when they are plain `https://` links. Company descriptions are staff/seed data, not scraped.
 - No protected personal trait is read by the match engine. `tests/job-search.test.ts` checks that extra trait fields do not change a score.
 - Alert and preference writes need CSRF and a student write session; alerts are capped at 10 per student.
+
+## 2026-12-13 career intelligence security notes
+
+- Every career service reads the student id from the session. A roadmap or milestone lookup always joins `studentId`, so another student's plan returns 404.
+- Roadmaps, milestones and readiness snapshots are private to the student. Placement staff cannot read another student's roadmap from any route.
+- Matching and roadmap generation use only: domain, graduation year, resume skills/projects/certificates, test answers, lesson progress, saved preferences and chosen targets. No sensitive trait is stored or read; the UI states this.
+- Milestone completion requires evidence text of at least 10 characters, checked on the server. The browser rule is only a convenience.
+- Catalogue role slugs are validated against the catalogue before any write, so a client cannot insert an unknown role id.
+- External URL rules are unchanged: only plain `https` links render. Feed rows without a valid https apply URL are dropped.
+- Feed de-duplication is enforced by a unique `(source, external_id)` index. A role that belongs to another college is skipped, not moved.
+- The internal runners require `CRON_SECRET` and stay closed with 503 when it is unset. A wrong or missing secret returns 401. Every run writes an audit row.
+- Resource links are only stored after a manual check; the catalogue holds 29 links, all `https`. Two vendor pages (bot-blocked) were replaced with links that answered 200 during the check.
+- Job report, apply and preference writes keep their existing rate limits. Career reads use the student read limit.

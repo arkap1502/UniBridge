@@ -1,4 +1,7 @@
 // Demo data for local development only. Never run against production.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { PrismaClient } from "@prisma/client";
 import { hash } from "@node-rs/argon2";
 
@@ -372,6 +375,132 @@ async function main() {
         data: { ...job, collegeId: college.id, isOpen: true },
       });
     }
+  }
+
+  /* ------------------------------------------- career catalogue and resources */
+  // The catalogue lives in one JSON file so the app and the seed share it.
+  const catalogue = JSON.parse(
+    readFileSync(resolve(process.cwd(), "src/lib/career/catalogue.json"), "utf8"),
+  ) as {
+    sources: {
+      key: string;
+      name: string;
+      publisher: string;
+      url: string;
+      publishedAt: string | null;
+      scope: string;
+      note: string;
+    }[];
+    resources: {
+      slug: string;
+      title: string;
+      provider: string;
+      topic: string;
+      level: string;
+      url: string;
+      free: boolean | null;
+      description: string;
+      verifiedAt: string;
+    }[];
+    roles: {
+      slug: string;
+      name: string;
+      domain: string;
+      summary: string;
+      entryPath: string;
+      requiredSkills: string[];
+      softSkills: string[];
+      tools: string[];
+      certifications: string[];
+      projects: string[];
+      education: string;
+      relatedRoles: string[];
+      futureOutlook: string;
+      outlookNote: string;
+      outlookHorizon: string | null;
+      source: string;
+    }[];
+  };
+
+  const sourceIds = new Map<string, string>();
+  for (const source of catalogue.sources) {
+    const row = await prisma.careerTrendSource.upsert({
+      where: { name: source.name },
+      update: {
+        publisher: source.publisher,
+        url: source.url,
+        publishedAt: source.publishedAt ? new Date(source.publishedAt) : null,
+        scope: source.scope,
+        note: source.note,
+      },
+      create: {
+        name: source.name,
+        publisher: source.publisher,
+        url: source.url,
+        publishedAt: source.publishedAt ? new Date(source.publishedAt) : null,
+        scope: source.scope,
+        note: source.note,
+      },
+      select: { id: true },
+    });
+    sourceIds.set(source.key, row.id);
+  }
+
+  for (const resource of catalogue.resources) {
+    await prisma.learningResource.upsert({
+      where: { slug: resource.slug },
+      update: {
+        title: resource.title,
+        provider: resource.provider,
+        topic: resource.topic,
+        level: resource.level,
+        url: resource.url,
+        free: resource.free,
+        description: resource.description,
+        verifiedAt: new Date(resource.verifiedAt),
+      },
+      create: {
+        slug: resource.slug,
+        title: resource.title,
+        provider: resource.provider,
+        topic: resource.topic,
+        level: resource.level,
+        url: resource.url,
+        free: resource.free,
+        description: resource.description,
+        verifiedAt: new Date(resource.verifiedAt),
+      },
+    });
+  }
+
+  // The catalogue owns this table: drop links that were removed from the file.
+  await prisma.learningResource.deleteMany({
+    where: { slug: { notIn: catalogue.resources.map((resource) => resource.slug) } },
+  });
+
+  for (const role of catalogue.roles) {
+    const data = {
+      name: role.name,
+      domain: role.domain,
+      summary: role.summary,
+      entryPath: role.entryPath,
+      requiredSkills: role.requiredSkills,
+      softSkills: role.softSkills,
+      tools: role.tools,
+      certifications: role.certifications,
+      projects: role.projects,
+      education: role.education,
+      relatedRoles: role.relatedRoles,
+      futureOutlook: role.futureOutlook,
+      outlookNote: role.outlookNote,
+      outlookHorizon: role.outlookHorizon,
+      sourceId: sourceIds.get(role.source) ?? null,
+    };
+    await prisma.careerRole.upsert({
+      where: { slug: role.slug },
+      update: data,
+      create: { slug: role.slug, ...data },
+    });
   }
 
   const platformHash = await hash(DEMO.platformPassword, ARGON2_OPTIONS);

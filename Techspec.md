@@ -310,3 +310,75 @@ New pages: `/profile`, `/notifications`, `/announcements`, `/learn/[id]`, `/libr
 - New: `POST /api/v1/student/jobs/[id]/report`, `GET /api/v1/student/companies/[id]`.
 - New: `GET/POST /api/v1/student/job-alerts`, `PATCH/DELETE /api/v1/student/job-alerts/[id]`, `GET/PUT /api/v1/student/job-preferences`.
 - Search scoring stays in `src/lib/student/match.ts`; `src/lib/student/job-search.ts` builds the query, scores, filters by minimum match, sorts and paginates.
+
+## 2026-12-13 career intelligence delta
+
+### Services
+
+| Module | Responsibility |
+|--------|----------------|
+| `src/lib/career/catalogue.ts` | Static catalogue loader, domain grouping and skill matching (pure) |
+| `src/lib/career/evidence.ts` | Evidence strengths and their weights (pure) |
+| `src/lib/career/capability.ts` | Reads resume, tests and lessons into a capability profile |
+| `src/lib/career/readiness.ts` | Documented readiness score (pure) |
+| `src/lib/career/intelligence.ts` | Role cards, live demand counts, role detail, insights |
+| `src/lib/career/roadmap.ts` | Plan generation, versioning, milestone updates |
+| `src/lib/career/recommendations.ts` | The five recommendation groups |
+| `src/lib/career/profile.ts` | Target roles, interests and goal |
+| `src/lib/jobs/alerts-runner.ts` | Scheduled alert runner, one notification per window |
+| `src/lib/jobs/external.ts` | Licensed feed adapter with de-duplication |
+| `src/lib/jobs/cron.ts` | Shared-secret guard for the runners |
+
+### Readiness formula
+
+`technical 30 + projects 15 + assessment 20 + resume 15 + certifications 10 + interview 10 = 100`.
+
+- Technical: weighted share of the role's required skills. Demonstrated 1.0, supported 0.75, declared 0.4, weak 0.15, missing 0.
+- Projects: `min(count, 3) / 3 * 80`, plus 20 when one project mentions a required skill.
+- Assessment: average daily-test score in the last 60 days.
+- Resume: completeness across six sections.
+- Certifications: `min(count, 3) * 34`.
+- Interview: completed milestones over total milestones in the active roadmap.
+
+The lowest weighted component becomes the priority action. The score is not a hiring probability and the UI says so.
+
+### Recommendation groups
+
+1. Best match: open, eligible, match 60 or more.
+2. Almost qualified: 45 or more with one to three missing skills.
+3. Prepare for: everything else that is open.
+4. High-growth roles: catalogue roles in the domain with a cited outlook.
+5. Alternative paths: roles from other domains with readiness 35 or more.
+
+Job rows come from `scanJobs`, which uses the existing match engine. No second formula exists.
+
+### Roadmap rules
+
+- Stages: current assessment, foundation, core skills, hands-on practice, portfolio and resume, job preparation, apply and track.
+- Foundation and core milestones exist only for skills without evidence; demonstrated skills get a deeper task instead.
+- Horizon is derived from estimated hours at about two hours a day (30, 60, 90 or 180 days).
+- A milestone is completed only with evidence of at least 10 characters (the baseline stage accepts a confirmation).
+- Regeneration archives the old version, increments the version number and copies completed or in-progress milestones by title.
+
+### Endpoints
+
+- `GET /api/v1/student/career` — dashboard payload.
+- `GET /api/v1/student/career/roles`, `GET /api/v1/student/career/roles/[slug]`.
+- `GET /api/v1/student/career/insights`, `GET /api/v1/student/career/resources`.
+- `GET/PUT /api/v1/student/career/profile`.
+- `GET/POST /api/v1/student/career/roadmap`, `PATCH /api/v1/student/career/roadmap/milestones/[id]`.
+- `POST /api/v1/internal/alerts/run`, `POST /api/v1/internal/jobs/sync` (both need `x-cron-secret`).
+- `PATCH /api/v1/college/companies/[id]` (placement roles, verify an employer).
+
+### Configuration
+
+New optional variables: `CRON_SECRET`, `JOB_FEED_PROVIDER`, `JOB_FEED_URL`, `JOB_FEED_API_KEY`. Without the feed values the sync reports "not configured" and internal roles are unaffected. Without `CRON_SECRET` both internal endpoints return 503.
+
+### Scheduling
+
+Run the alert runner once a day and the feed sync at the provider's update interval, for example:
+
+```
+0 6 * * * curl -fsS -X POST -H "x-cron-secret: $CRON_SECRET" https://app.example/api/v1/internal/alerts/run
+30 6 * * * curl -fsS -X POST -H "x-cron-secret: $CRON_SECRET" https://app.example/api/v1/internal/jobs/sync
+```

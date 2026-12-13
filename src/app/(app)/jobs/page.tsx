@@ -73,6 +73,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     company: one(params, "company"),
     domain: one(params, "domain") ?? smart?.filters.domain,
     minMatch: one(params, "minMatch") ? Number(one(params, "minMatch")) : undefined,
+    minSalary: one(params, "minSalary") ? Number(one(params, "minSalary")) : undefined,
     postedWithin: one(params, "postedWithin") ? Number(one(params, "postedWithin")) : undefined,
     deadline: pick(one(params, "deadline"), ["open", "soon", "closed"] as const),
     verified: one(params, "verified") === "true",
@@ -107,6 +108,11 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   if (filters.company) activeChips.push({ label: filters.company, href: href(params, { company: undefined }) });
   if (filters.domain) activeChips.push({ label: filters.domain, href: href(params, { domain: undefined }) });
   if (filters.minMatch) activeChips.push({ label: `${filters.minMatch}%+ match`, href: href(params, { minMatch: undefined }) });
+  if (filters.minSalary)
+    activeChips.push({
+      label: `₹${filters.minSalary.toLocaleString("en-IN")}+ salary`,
+      href: href(params, { minSalary: undefined }),
+    });
   if (filters.postedWithin) activeChips.push({ label: `Last ${filters.postedWithin} days`, href: href(params, { postedWithin: undefined }) });
   if (filters.deadline) activeChips.push({ label: `Deadline: ${filters.deadline}`, href: href(params, { deadline: undefined }) });
   if (filters.verified) activeChips.push({ label: "Verified employers", href: href(params, { verified: undefined }) });
@@ -190,6 +196,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
               <Field label="Domain" name="domain" defaultValue={filters.domain} options={(result?.domains ?? []).map((value) => [value, value])} />
               <Field label="Minimum match" name="minMatch" defaultValue={filters.minMatch?.toString()} options={[
                 ["40", "40% or more"], ["50", "50% or more"], ["60", "60% or more"], ["70", "70% or more"], ["80", "80% or more"],
+              ]} />
+              <Field label="Minimum salary" name="minSalary" defaultValue={filters.minSalary?.toString()} options={[
+                ["300000", "₹3,00,000 a year"], ["600000", "₹6,00,000 a year"], ["1000000", "₹10,00,000 a year"], ["1500000", "₹15,00,000 a year"],
               ]} />
               <label className="flex items-center gap-2 text-[11.5px] font-medium text-ink">
                 <input type="checkbox" name="verified" value="true" defaultChecked={filters.verified} className="h-3.5 w-3.5 accent-teal" />

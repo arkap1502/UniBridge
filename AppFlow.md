@@ -337,3 +337,37 @@ Platform team: `/platform/login` → `/platform` (pending colleges, approve/reje
 Student: `/jobs` (search + filters), `/jobs/[id]`, `/jobs/saved`, `/jobs/alerts`, `/jobs/preferences`, `/companies/[id]`, `/applications` (status filters and stage tracker).
 
 Staff: drive creation links a `Company` row by employer name. No new staff screens.
+
+## 2026-12-13 career flows
+
+```mermaid
+flowchart TD
+  C[/career dashboard/] --> R[/career/roles]
+  R --> D[/career/roles/:slug/]
+  D -->|Set as target| P[/career/profile]
+  D -->|Build my roadmap| M[/career/roadmap]
+  M -->|Milestone with evidence| M
+  M -->|Regenerate| M2[New version, old plan archived]
+  C --> S[/career/skills/]
+  C --> I[/career/insights/]
+  C --> J[/jobs]
+```
+
+| Page | Route | Who |
+|------|-------|-----|
+| Career dashboard | `/career` | Student |
+| Role catalogue and detail | `/career/roles`, `/career/roles/[slug]` | Student |
+| Roadmap and milestones | `/career/roadmap` | Student |
+| Skill evidence and gaps | `/career/skills` | Student |
+| Present demand and outlook | `/career/insights` | Student |
+| Targets, interests and goal | `/career/profile` | Student |
+| Employer verification | `/college/placements` (panel) | Placement and college admin |
+
+State notes:
+
+- A student with no target role sees a prompt instead of readiness numbers.
+- A role with no open posting shows a zero count and says it is not a market statement.
+- A role with no cited evidence shows "Insufficient current data".
+- External feed roles show "Open employer application" and are never marked as applied inside UniBridge.
+- Completing a milestone without a note is rejected with a field message.
+- A plan with no milestones (empty profile) is refused with advice to add resume skills first.

@@ -68,6 +68,12 @@ export const opportunitySchema = z.object({
   graduationYear: z.coerce.number().int().min(2000).max(2100).optional(),
   location: optionalText(120),
   workMode: z.enum(["ONSITE", "REMOTE", "HYBRID"]).optional(),
+  employmentType: z.enum(["FULL_TIME", "PART_TIME", "INTERNSHIP", "CONTRACT"]).optional(),
+  experienceLevel: z
+    .enum(["INTERNSHIP", "FRESHER", "ENTRY", "ASSOCIATE", "MID", "SENIOR"])
+    .optional(),
+  salaryMin: z.coerce.number().int().min(0).max(100_000_000).optional(),
+  salaryMax: z.coerce.number().int().min(0).max(100_000_000).optional(),
   payText: optionalText(60),
   applyBy: day,
   infoUrl: httpsLink,
@@ -83,6 +89,10 @@ export const opportunityUpdateSchema = opportunitySchema
   });
 
 export type OpportunityUpdateInput = z.infer<typeof opportunityUpdateSchema>;
+
+export const employerVerifySchema = z.object({
+  verified: z.boolean(),
+});
 
 export const placementQuerySchema = z.object({
   q: optionalText(80),

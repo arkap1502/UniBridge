@@ -666,3 +666,16 @@ Migrations: `20261213105122_library_stock_and_application_snapshot`, `2026121310
 - `job_reports` — one report per student per opportunity, reason, detail, status.
 
 Migration: `20261213111753_job_discovery`.
+
+## 2026-12-13 career intelligence additions
+
+- `career_trend_sources` — id, name (unique), publisher, url, published_at, scope, note, updated_at.
+- `career_roles` — id, slug (unique), name, domain, summary, entry_path, required_skills, soft_skills, tools, certifications, projects, education, related_roles, future_outlook (STRONG/MODERATE/LIMITED/UNKNOWN), outlook_note, outlook_horizon, source_id, timestamps. Indexed by domain.
+- `student_career_profiles` — student_id (PK), target_role_ids (max 5 in the app), interests, goal, updated_at.
+- `career_roadmaps` — id, student_id, role_slug, version, status (ACTIVE/ARCHIVED), horizon_days, readiness_at_creation, created_at. Unique `(student_id, role_slug, version)`.
+- `roadmap_milestones` — id, roadmap_id, stage (1-7), position, title, description, skills, activity, expected_result, completion_criteria, estimated_hours, resource_slug, status, evidence, completed_at. Unique `(roadmap_id, position)`.
+- `learning_resources` — slug (unique), title, provider, topic, level, url, free, description, verified_at. Only `https` links are stored.
+- `career_readiness_snapshots` — id, student_id, role_slug, score, breakdown (JSONB), created_at. Indexed by student and date.
+- `opportunities` gained `source`, `external_id`, `external_url`, `source_verified_at`, with a unique `(source, external_id)` for feed de-duplication.
+
+Migrations: `20261213173000_career_intelligence`, `20261213180000_career_role_slug` (both applied).

@@ -193,6 +193,10 @@ export async function createDrive(
       graduationYear: input.graduationYear ?? null,
       location: input.location ?? null,
       workMode: input.workMode ?? null,
+      employmentType: input.employmentType ?? null,
+      experienceLevel: input.experienceLevel ?? null,
+      salaryMin: input.salaryMin ?? null,
+      salaryMax: input.salaryMax ?? null,
       payText: input.payText ?? null,
       applyBy: parseDay(input.applyBy),
       infoUrl: input.infoUrl ?? null,
@@ -252,6 +256,10 @@ export async function updateDrive(
         : {}),
       ...(input.location !== undefined ? { location: input.location } : {}),
       ...(input.workMode !== undefined ? { workMode: input.workMode } : {}),
+      ...(input.employmentType !== undefined ? { employmentType: input.employmentType } : {}),
+      ...(input.experienceLevel !== undefined ? { experienceLevel: input.experienceLevel } : {}),
+      ...(input.salaryMin !== undefined ? { salaryMin: input.salaryMin } : {}),
+      ...(input.salaryMax !== undefined ? { salaryMax: input.salaryMax } : {}),
       ...(input.payText !== undefined ? { payText: input.payText } : {}),
       ...(input.applyBy !== undefined ? { applyBy: parseDay(input.applyBy) } : {}),
       ...(input.infoUrl !== undefined ? { infoUrl: input.infoUrl } : {}),
@@ -268,6 +276,79 @@ export async function updateDrive(
   });
 
   return { id: drive.id, updated: true };
+}
+
+/* --------------------------------------------------------- employers */
+
+export type EmployerRow = {
+  id: string;
+  name: string;
+  industry: string | null;
+  website: string | null;
+  location: string | null;
+  verified: boolean;
+  openRoles: number;
+  totalRoles: number;
+};
+
+/** Companies that have posted at least one role for this college. */
+export async function listEmployers(collegeId: string): Promise<EmployerRow[]> {
+  const companies = await prisma.company.findMany({
+    where: { opportunities: { some: { collegeId } } },
+    orderBy: { name: "asc" },
+    select: {
+      id: true,
+      name: true,
+      industry: true,
+      website: true,
+      location: true,
+      verified: true,
+      opportunities: { where: { collegeId }, select: { isOpen: true } },
+    },
+  });
+
+  return companies.map((company) => ({
+    id: company.id,
+    name: company.name,
+    industry: company.industry,
+    website: company.website,
+    location: company.location,
+    verified: company.verified,
+    openRoles: company.opportunities.filter((row) => row.isOpen).length,
+    totalRoles: company.opportunities.length,
+  }));
+}
+
+/** Staff mark an employer verified only after checking the company directly. */
+export async function setEmployerVerified(
+  collegeId: string,
+  staffUserId: string,
+  companyId: string,
+  verified: boolean,
+): Promise<{ id: string; verified: boolean }> {
+  const company = await prisma.company.findFirst({
+    where: { id: companyId, opportunities: { some: { collegeId } } },
+    select: { id: true, name: true },
+  });
+  if (!company) {
+    throw new ApiError(404, "COMPANY_NOT_FOUND", "That employer has no roles in your college.");
+  }
+
+  const updated = await prisma.company.update({
+    where: { id: company.id },
+    data: { verified },
+    select: { id: true, verified: true },
+  });
+
+  await recordAudit({
+    action: "college.company.verification_changed",
+    outcome: "SUCCESS",
+    actorId: staffUserId,
+    target: company.id,
+    detail: `${company.name}: ${verified ? "verified" : "unverified"}`,
+  });
+
+  return updated;
 }
 
 export type ApplicantRow = {
