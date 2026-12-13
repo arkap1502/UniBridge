@@ -108,6 +108,9 @@ model Student {
   bookRequests  BookRequest[]
   videoProgress VideoProgress[]
   privacy       StudentPrivacy?
+  jobAlerts     JobAlert[]
+  jobPreference JobPreference?
+  jobReports    JobReport[]
 
   @@unique([collegeId, rollNumber])
   @@index([collegeId, department, graduationYear])
@@ -541,11 +544,36 @@ model LibraryResource {
 
 /* ---------------------------------------------------- jobs and applications */
 
+/// Employer profile shared by every college that works with the company.
+model Company {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  website     String?
+  industry    String?
+  description String?
+  size        String?
+  location    String?
+  verified    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  opportunities Opportunity[]
+
+  @@map("companies")
+}
+
 model Opportunity {
   id             String   @id @default(uuid())
   collegeId      String   @map("college_id")
+  companyId      String?  @map("company_id")
   employerName   String   @map("employer_name")
   type           String
+  /** FULL_TIME | PART_TIME | INTERNSHIP | CONTRACT */
+  employmentType String?  @map("employment_type")
+  /** INTERNSHIP | FRESHER | ENTRY | ASSOCIATE | MID | SENIOR */
+  experienceLevel String? @map("experience_level")
+  salaryMin      Int?     @map("salary_min")
+  salaryMax      Int?     @map("salary_max")
   title          String
   description    String
   domain         String?
@@ -562,10 +590,14 @@ model Opportunity {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
 
+  company      Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
   applications Application[]
   savedBy      SavedJob[]
+  reports      JobReport[]
 
   @@index([collegeId, isOpen, domain, applyBy])
+  @@index([collegeId, createdAt])
+  @@index([companyId])
   @@map("opportunities")
 }
 
@@ -662,6 +694,64 @@ model MeetingSignal {
   @@index([meetingId, toId, seq])
   @@index([meetingId, createdAt])
   @@map("meeting_signals")
+}
+
+/* ------------------------------------------------------- job search extras */
+
+/// A saved search. Matching is evaluated when the student opens alerts; a
+/// scheduled runner is separate so no browser has to stay open.
+model JobAlert {
+  id              String    @id @default(uuid())
+  studentId       String    @map("student_id")
+  name            String
+  keywords        String?
+  location        String?
+  domain          String?
+  workMode        String?   @map("work_mode")
+  employmentType  String?   @map("employment_type")
+  experienceLevel String?   @map("experience_level")
+  frequency       String    @default("WEEKLY")
+  enabled         Boolean   @default(true)
+  lastNotifiedAt  DateTime? @map("last_notified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  @@index([studentId, enabled])
+  @@map("job_alerts")
+}
+
+model JobPreference {
+  studentId       String   @id @map("student_id")
+  domains         String[] @default([])
+  locations       String[] @default([])
+  workModes       String[] @default([])
+  employmentTypes String[] @default([])
+  minMatch        Int?     @map("min_match")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  @@map("job_preferences")
+}
+
+model JobReport {
+  id            String    @id @default(uuid())
+  opportunityId String    @map("opportunity_id")
+  studentId     String    @map("student_id")
+  reason        String
+  detail        String?
+  status        String    @default("OPEN")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  reviewedAt    DateTime? @map("reviewed_at")
+
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  student     Student     @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  @@unique([opportunityId, studentId])
+  @@index([status, createdAt])
+  @@map("job_reports")
 }
 
 /* ----------------------------------------------------------- announcements */

@@ -11,6 +11,100 @@ import { cx } from "@/lib/cx";
 
 /* ------------------------------------------------------------------- jobs */
 
+export function ShareJobButton({ jobId }: { jobId: string }) {
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function share() {
+    const url = `${window.location.origin}/jobs/${jobId}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Job on UniBridge", url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setMessage("Link copied");
+    } catch {
+      setMessage("Could not copy the link");
+    }
+  }
+
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <button
+        type="button"
+        onClick={share}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 text-[12px] font-semibold text-slate-ink transition hover:border-teal/50 hover:text-teal-deep"
+      >
+        <Icon name="arrowUpRight" className="h-4 w-4" /> Share
+      </button>
+      {message ? <span className="text-[10.5px] text-muted">{message}</span> : null}
+    </span>
+  );
+}
+
+export function ReportJobButton({ jobId }: { jobId: string }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("MISLEADING");
+  const [detail, setDetail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      await postJson(`/api/v1/student/jobs/${jobId}/report`, { reason, detail: detail || undefined });
+      setMessage("Report sent to your placement cell.");
+      setOpen(false);
+    } catch (caught) {
+      setError(caught instanceof RequestError ? caught.message : "Could not send the report.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="text-[11.5px]">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex items-center gap-1 text-slate-ink underline decoration-line hover:text-teal-deep"
+      >
+        <Icon name="alert" className="h-3.5 w-3.5" /> Report this job
+      </button>
+      {message ? <p className="mt-1 text-teal-deep">{message}</p> : null}
+      {open ? (
+        <div className="mt-2 space-y-2 rounded-xl border border-line bg-white p-3">
+          <select
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            className="h-9 w-full rounded-lg border border-line bg-white px-2 text-[12px]"
+          >
+            <option value="MISLEADING">Misleading details</option>
+            <option value="SCAM">Suspected scam</option>
+            <option value="DUPLICATE">Duplicate listing</option>
+            <option value="EXPIRED">Expired role</option>
+            <option value="OTHER">Other</option>
+          </select>
+          <textarea
+            value={detail}
+            onChange={(event) => setDetail(event.target.value)}
+            maxLength={500}
+            rows={2}
+            placeholder="What looks wrong? (optional)"
+            className="w-full rounded-lg border border-line px-2 py-1.5 text-[12px]"
+          />
+          <Button type="button" onClick={submit} disabled={busy}>
+            {busy ? "Sending…" : "Send report"}
+          </Button>
+          {error ? <p className="text-danger">{error}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function JobSaveButton({
   jobId,
   initialSaved,

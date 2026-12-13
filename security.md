@@ -554,3 +554,11 @@ Keep a contact list: tech lead, hosting support, domain registrar, legal adviser
 - Application PDFs are stored as BYTEA and served only to the owning student or placement staff of the same college. Snapshots are immutable after apply.
 - CSV import rejects cells starting with `=`, `+`, `-` or `@`, caps rows at 200 and file at 200 KB, and validates every cell before a transactional write.
 - Stock changes lock the book row, keep `available <= total`, and write `book_stock_log` in the same transaction.
+
+## 2026-12-13 job discovery security notes
+
+- Every search and mutation is scoped to the student's `collegeId`; company profiles only show that college's openings.
+- Job reports are unique per student and opportunity, and rate-limited through the student write session. Report reasons are a fixed enum.
+- External URLs are only rendered when they are plain `https://` links. Company descriptions are staff/seed data, not scraped.
+- No protected personal trait is read by the match engine. `tests/job-search.test.ts` checks that extra trait fields do not change a score.
+- Alert and preference writes need CSRF and a student write session; alerts are capped at 10 per student.

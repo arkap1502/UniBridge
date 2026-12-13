@@ -303,3 +303,10 @@ New routes:
 - `GET/POST /api/v1/college/announcements`, `PATCH/DELETE /api/v1/college/announcements/[id]`.
 
 New pages: `/profile`, `/notifications`, `/announcements`, `/learn/[id]`, `/library/reports`, `/platform`, `/platform/login`, `/college/announcements`.
+
+## 2026-12-13 job discovery delta
+
+- `GET /api/v1/student/jobs` now accepts q, type, employmentType, experienceLevel, workMode, location, company, industry, domain, minMatch, postedWithin, deadline, verified, sort and page, and returns `{ jobs, pagination, facets }`.
+- New: `POST /api/v1/student/jobs/[id]/report`, `GET /api/v1/student/companies/[id]`.
+- New: `GET/POST /api/v1/student/job-alerts`, `PATCH/DELETE /api/v1/student/job-alerts/[id]`, `GET/PUT /api/v1/student/job-preferences`.
+- Search scoring stays in `src/lib/student/match.ts`; `src/lib/student/job-search.ts` builds the query, scores, filters by minimum match, sorts and paginates.

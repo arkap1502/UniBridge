@@ -14,85 +14,15 @@ import { notifyUser } from "@/lib/notify";
 
 /* -------------------------------------------------------------- matching */
 
-export type JobMatch = {
-  score: number;
-  eligible: boolean;
-  reasons: { domain: number; skills: number; performance: number; progress: number; preferences: number };
-  matchedSkills: string[];
-  missingSkills: string[];
-};
+export type { JobMatch, MatchContext } from "@/lib/student/match";
+export { MATCH_WEIGHTS, scoreOpportunity } from "@/lib/student/match";
 
-export type MatchContext = {
-  domain: string | null;
-  graduationYear: number | null;
-  preferredLocation: string | null;
-  preferredWorkMode: string | null;
-  skills: string[];
-  averageScore: number | null;
-  streakDays: number;
-  /** Share (0-100) of college videos the student has finished. */
-  courseCompletion: number;
-};
-
-type JobForMatch = {
-  domain: string | null;
-  requiredSkills: string[];
-  minScore: number | null;
-  graduationYear: number | null;
-  location: string | null;
-  workMode: string | null;
-  applyBy: Date | null;
-};
-
-const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
-
-/**
- * Domain 30 + skills 25 + performance 20 + progress 15 + preferences 10.
- * Only learning and profile fields are read — personal traits never are.
- */
-export function scoreOpportunity(job: JobForMatch, context: MatchContext, today = startOfDay()): JobMatch {
-  const domain = job.domain === null ? 18 : job.domain === context.domain ? 30 : 6;
-
-  const wanted = job.requiredSkills.map((skill) => skill.trim()).filter(Boolean);
-  const matched = wanted.filter((skill) =>
-    context.skills.some((owned) => owned.toLowerCase() === skill.toLowerCase()),
-  );
-  const missing = wanted.filter((skill) => !matched.includes(skill));
-  const skills = wanted.length > 0 ? Math.round((matched.length / wanted.length) * 25) : 15;
-
-  const averageScore = context.averageScore ?? 0;
-  const performance = Math.round((clamp(averageScore, 0, 100) / 100) * 20);
-
-  const progress =
-    Math.round((clamp(context.streakDays, 0, 12) / 12) * 10) +
-    Math.round((clamp(context.courseCompletion, 0, 100) / 100) * 5);
-
-  let preferences = 0;
-  if (!job.location) preferences += 5;
-  else if (
-    context.preferredLocation &&
-    job.location.toLowerCase().includes(context.preferredLocation.toLowerCase())
-  ) {
-    preferences += 5;
-  } else if (job.workMode === "REMOTE") {
-    preferences += 5;
-  }
-  if (!job.workMode) preferences += 5;
-  else if (job.workMode === context.preferredWorkMode) preferences += 5;
-  else if (job.workMode === "REMOTE" || context.preferredWorkMode === "REMOTE") preferences += 3;
-
-  const scoreEnough = job.minScore === null || averageScore >= job.minScore;
-  const yearOk = job.graduationYear === null || context.graduationYear === job.graduationYear;
-  const stillOpen = job.applyBy === null || daysBetween(today, job.applyBy) >= 0;
-
-  return {
-    score: clamp(domain + skills + performance + progress + preferences, 0, 100),
-    eligible: scoreEnough && yearOk && stillOpen,
-    reasons: { domain, skills, performance, progress, preferences },
-    matchedSkills: matched,
-    missingSkills: missing,
-  };
-}
+import {
+  MATCH_WEIGHTS,
+  scoreOpportunity,
+  type JobMatch,
+  type MatchContext,
+} from "@/lib/student/match";
 
 export async function buildMatchContext(userId: string, collegeId: string): Promise<MatchContext> {
   const [student, resume, attempts, videos, completedVideos] = await Promise.all([
@@ -147,13 +77,21 @@ export type JobRow = {
   id: string;
   title: string;
   employer: string;
+  companyId: string | null;
+  companyVerified: boolean;
   type: string;
+  employmentType: string | null;
+  experienceLevel: string | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
   meta: string;
   domain: string | null;
   location: string | null;
   workMode: string | null;
   payText: string | null;
   requiredSkills: string[];
+  postedOn: string;
+  postedLabel: string;
   applyBy: string | null;
   daysLeft: number | null;
   saved: boolean;
@@ -185,8 +123,15 @@ const JOB_SELECT = {
   workMode: true,
   payText: true,
   applyBy: true,
+  createdAt: true,
   infoUrl: true,
   isOpen: true,
+  companyId: true,
+  employmentType: true,
+  experienceLevel: true,
+  salaryMin: true,
+  salaryMax: true,
+  company: { select: { name: true, verified: true } },
   savedBy: { select: { studentId: true } },
   applications: { select: { studentId: true, status: true } },
 } as const;
@@ -196,19 +141,31 @@ type JobRecord = Prisma.OpportunityGetPayload<{ select: typeof JOB_SELECT }>;
 function toRow(job: JobRecord, context: MatchContext, userId: string): JobDetail {
   const today = startOfDay();
   const daysLeft = job.applyBy ? daysBetween(today, job.applyBy) : null;
-  const metaParts = [job.employerName, job.location, job.type === "INTERNSHIP" ? "Internship" : "Full-time"];
+  const metaParts = [
+    job.company?.name ?? job.employerName,
+    job.location,
+    job.type === "INTERNSHIP" ? "Internship" : "Full-time",
+  ];
 
   return {
     id: job.id,
     title: job.title,
-    employer: job.employerName,
+    employer: job.company?.name ?? job.employerName,
+    companyId: job.companyId,
+    companyVerified: job.company?.verified ?? false,
     type: job.type,
+    employmentType: job.employmentType,
+    experienceLevel: job.experienceLevel,
+    salaryMin: job.salaryMin,
+    salaryMax: job.salaryMax,
     meta: metaParts.filter(Boolean).join(" · "),
     domain: job.domain,
     location: job.location,
     workMode: job.workMode,
     payText: job.payText,
     requiredSkills: job.requiredSkills,
+    postedOn: isoDate(job.createdAt),
+    postedLabel: shortDate(job.createdAt),
     applyBy: job.applyBy ? isoDate(job.applyBy) : null,
     applyByLabel: job.applyBy ? shortDate(job.applyBy) : null,
     daysLeft,
@@ -431,6 +388,8 @@ export type ApplicationRow = {
   status: string;
   appliedOn: string;
   appliedLabel: string;
+  updatedLabel: string;
+  hasPdf: boolean;
   matchScore: number | null;
   coverNote: string | null;
   canWithdraw: boolean;
@@ -474,6 +433,8 @@ export async function listApplications(userId: string): Promise<ApplicationsSumm
     status: row.status,
     appliedOn: isoDate(row.createdAt),
     appliedLabel: shortDate(row.createdAt),
+    updatedLabel: shortDate(row.updatedAt),
+    hasPdf: row.resumePdf !== null,
     matchScore: row.matchScoreAtApply,
     coverNote: row.coverNote,
     canWithdraw: (WITHDRAWABLE as readonly string[]).includes(row.status),
@@ -533,11 +494,5 @@ export async function withdrawApplication(
   return { status: "WITHDRAWN" };
 }
 
-export const APPLICATION_MATCH_WEIGHTS = {
-  domain: 30,
-  skills: 25,
-  performance: 20,
-  progress: 15,
-  preferences: 10,
-} as const;
+export const APPLICATION_MATCH_WEIGHTS = MATCH_WEIGHTS;
 

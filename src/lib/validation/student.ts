@@ -160,8 +160,46 @@ export const resourceQuerySchema = z.object({
 export const jobQuerySchema = z.object({
   q: optionalText(80),
   type: z.enum(["JOB", "INTERNSHIP"]).optional(),
+  employmentType: z.enum(["FULL_TIME", "PART_TIME", "INTERNSHIP", "CONTRACT"]).optional(),
+  experienceLevel: z.enum(["INTERNSHIP", "FRESHER", "ENTRY", "ASSOCIATE", "MID", "SENIOR"]).optional(),
+  workMode: z.enum(WORK_MODES).optional(),
+  location: optionalText(80),
+  company: optionalText(120),
+  industry: optionalText(80),
+  domain: optionalText(80),
+  minMatch: z.coerce.number().int().min(0).max(100).optional(),
+  postedWithin: z.coerce.number().int().refine((value) => [1, 7, 30].includes(value)).optional(),
+  deadline: z.enum(["open", "soon", "closed"]).optional(),
   remote: z.enum(["true", "false"]).optional(),
   saved: z.enum(["true"]).optional(),
+  verified: z.enum(["true"]).optional(),
+  sort: z.enum(["relevance", "recent", "match", "deadline"]).optional(),
+  page: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+export const jobAlertSchema = z.object({
+  name: z.string().trim().min(2, "Give the alert a name.").max(80),
+  keywords: optionalText(80),
+  location: optionalText(80),
+  domain: optionalText(80),
+  workMode: z.enum(WORK_MODES).optional(),
+  employmentType: z.enum(["FULL_TIME", "PART_TIME", "INTERNSHIP", "CONTRACT"]).optional(),
+  experienceLevel: z.enum(["INTERNSHIP", "FRESHER", "ENTRY", "ASSOCIATE", "MID", "SENIOR"]).optional(),
+  frequency: z.enum(["DAILY", "WEEKLY"]).optional(),
+  enabled: z.boolean().optional(),
+});
+
+export const jobPreferencesSchema = z.object({
+  domains: z.array(z.string().trim().min(1).max(80)).max(8).default([]),
+  locations: z.array(z.string().trim().min(1).max(80)).max(8).default([]),
+  workModes: z.array(z.enum(WORK_MODES)).max(3).default([]),
+  employmentTypes: z.array(z.enum(["FULL_TIME", "PART_TIME", "INTERNSHIP", "CONTRACT"])).max(4).default([]),
+  minMatch: z.coerce.number().int().min(0).max(100).nullable().optional(),
+});
+
+export const jobReportSchema = z.object({
+  reason: z.enum(["SCAM", "MISLEADING", "DUPLICATE", "EXPIRED", "OTHER"]),
+  detail: optionalText(500),
 });
 
 export const applyJobSchema = z.object({

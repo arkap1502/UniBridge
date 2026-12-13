@@ -22,13 +22,16 @@ const studentNav: readonly NavGroup[] = [
       { label: "Library", href: "/library", icon: "library" },
       { label: "Meet", href: "/meet", icon: "video" },
       { label: "Announcements", href: "/announcements", icon: "bell" },
-      {
-        label: "Jobs",
-        href: "/jobs",
-        icon: "briefcase",
-        match: ["/jobs", "/applications"],
-        badge: "5",
-      },
+    ],
+  },
+  {
+    label: "Career",
+    items: [
+      { label: "Jobs", href: "/jobs", icon: "briefcase", match: ["/jobs", "/companies"], badge: "5" },
+      { label: "Saved jobs", href: "/jobs/saved", icon: "star" },
+      { label: "Applications", href: "/applications", icon: "clipboard" },
+      { label: "Job alerts", href: "/jobs/alerts", icon: "bell" },
+      { label: "Job preferences", href: "/jobs/preferences", icon: "sliders" },
     ],
   },
   {

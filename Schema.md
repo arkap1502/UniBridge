@@ -656,3 +656,13 @@ Sessions were planned in Redis, keyed by a random session ID.
 - `announcements` — id, college_id, title, body, published, created_by, published_at, created_at, updated_at.
 
 Migrations: `20261213105122_library_stock_and_application_snapshot`, `20261213105558_application_pdf_snapshot`, `20261213110326_announcements` (all applied).
+
+## 2026-12-13 job discovery additions
+
+- `companies` — id, name (unique), website, industry, description, size, location, verified, timestamps.
+- `opportunities.company_id` (nullable, SetNull), `employment_type`, `experience_level`, `salary_min`, `salary_max`.
+- `job_alerts` — saved search per student with keywords, filters, frequency, enabled, last_notified_at.
+- `job_preferences` — domains, locations, work_modes, employment_types, min_match per student.
+- `job_reports` — one report per student per opportunity, reason, detail, status.
+
+Migration: `20261213111753_job_discovery`.

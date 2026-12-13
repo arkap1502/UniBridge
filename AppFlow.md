@@ -331,3 +331,9 @@ Student: `/profile`, `/notifications`, `/announcements`, `/learn/[id]` added; `/
 Staff: `/college/announcements`, `/library/reports` added.
 
 Platform team: `/platform/login` → `/platform` (pending colleges, approve/reject, suspend/reactivate, audit log). Platform admins are redirected out of the student/college shell.
+
+## 2026-12-13 job routes
+
+Student: `/jobs` (search + filters), `/jobs/[id]`, `/jobs/saved`, `/jobs/alerts`, `/jobs/preferences`, `/companies/[id]`, `/applications` (status filters and stage tracker).
+
+Staff: drive creation links a `Company` row by employer name. No new staff screens.

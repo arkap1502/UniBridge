@@ -5,9 +5,11 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/app/app-shell";
 import { ProgressRing } from "@/components/app/charts";
 import { Icon } from "@/components/app/icons";
-import { ApplyForm, JobSaveButton } from "@/components/app/student-actions";
+import { ApplyForm, JobSaveButton, ReportJobButton, ShareJobButton } from "@/components/app/student-actions";
+import { JobCard } from "@/components/app/job-card";
 import { Badge, Panel, PanelHeader, Progress } from "@/components/app/ui";
 import { getJob } from "@/lib/student/jobs";
+import { searchJobs } from "@/lib/student/job-search";
 import { getResume } from "@/lib/student/resume";
 import { requireStudent } from "@/lib/viewer";
 
@@ -46,7 +48,11 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
     notFound();
   }
 
-  const resume = await getResume(userId).catch(() => null);
+  const [resume, similar] = await Promise.all([
+    getResume(userId).catch(() => null),
+    searchJobs(userId, collegeId, { domain: job.domain ?? undefined, sort: "match" }).catch(() => null),
+  ]);
+  const similarJobs = (similar?.rows ?? []).filter((row) => row.id !== job.id).slice(0, 3);
 
   return (
     <>
@@ -63,7 +69,12 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
         title={job.title}
         description={`${job.location ?? "Location not set"} · Posted by your placement cell`}
         initials={viewer.initials}
-        actions={<JobSaveButton jobId={job.id} initialSaved={job.saved} label />}
+        actions={
+          <div className="flex items-center gap-2">
+            <ShareJobButton jobId={job.id} />
+            <JobSaveButton jobId={job.id} initialSaved={job.saved} label />
+          </div>
+        }
       />
 
       <section className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1.6fr_1fr]">
@@ -71,6 +82,11 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
           <Panel>
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="blue">{job.type === "INTERNSHIP" ? "Internship" : "Job"}</Badge>
+              {job.companyVerified ? <Badge tone="teal">Verified employer</Badge> : null}
+              {job.employmentType ? (
+                <Badge tone="grey">{job.employmentType.replace("_", "-").toLowerCase()}</Badge>
+              ) : null}
+              {job.experienceLevel ? <Badge tone="grey">{job.experienceLevel.toLowerCase()}</Badge> : null}
               {job.workMode ? <Badge tone="grey">{job.workMode}</Badge> : null}
               {job.applyByLabel ? <Badge tone="teal">Closes {job.applyByLabel}</Badge> : null}
               {job.isOpen ? <Badge tone="green">Open</Badge> : <Badge tone="red">Closed</Badge>}
@@ -80,6 +96,15 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
             <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-slate-ink">
               {job.description}
             </p>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3">
+              {job.companyId ? (
+                <Link href={`/companies/${job.companyId}`} className="inline-flex items-center gap-1 text-[12px] font-semibold text-teal-deep">
+                  <Icon name="building" className="h-3.5 w-3.5" /> View company profile
+                </Link>
+              ) : <span />}
+              <ReportJobButton jobId={job.id} />
+            </div>
 
             <h2 className="mt-5 text-[15px] font-bold text-ink">Skills needed</h2>
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -96,6 +121,16 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
 
             <dl className="mt-5 grid gap-2 border-t border-line-soft pt-4 sm:grid-cols-2">
               <Row label="Employer" value={job.employer} />
+              <Row
+                label="Salary"
+                value={
+                  job.salaryMin !== null
+                    ? `₹${job.salaryMin}${job.salaryMax !== null ? `–₹${job.salaryMax}` : "+"}`
+                    : "Not provided"
+                }
+              />
+              <Row label="Experience" value={job.experienceLevel ?? "Not specified"} />
+              <Row label="Posted" value={job.postedLabel} />
               <Row label="Location" value={job.location ?? "Not specified"} />
               <Row label="Work mode" value={job.workMode ?? "Not specified"} />
               <Row label="Pay" value={job.payText ?? "Not specified"} />
@@ -221,6 +256,16 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
           </Panel>
         </div>
       </section>
+      {similarJobs.length > 0 ? (
+        <section className="mt-6">
+          <h2 className="mb-3 text-[15px] font-bold text-ink">Similar jobs</h2>
+          <div className="grid gap-3">
+            {similarJobs.map((row) => (
+              <JobCard key={row.id} job={row} />
+            ))}
+          </div>
+        </section>
+      ) : null}
     </>
   );
 }

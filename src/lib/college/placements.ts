@@ -172,9 +172,17 @@ export async function createDrive(
   staffUserId: string,
   input: OpportunityInput,
 ): Promise<{ id: string }> {
+  const company = await prisma.company.upsert({
+    where: { name: input.employerName },
+    update: {},
+    create: { name: input.employerName },
+    select: { id: true },
+  });
+
   const drive = await prisma.opportunity.create({
     data: {
       collegeId,
+      companyId: company.id,
       title: input.title,
       employerName: input.employerName,
       type: input.type,
@@ -219,11 +227,21 @@ export async function updateDrive(
     throw new ApiError(404, "DRIVE_NOT_FOUND", "That drive is not in your college.");
   }
 
+  const company = input.employerName
+    ? await prisma.company.upsert({
+        where: { name: input.employerName },
+        update: {},
+        create: { name: input.employerName },
+        select: { id: true },
+      })
+    : null;
+
   await prisma.opportunity.update({
     where: { id: drive.id },
     data: {
       ...(input.title !== undefined ? { title: input.title } : {}),
       ...(input.employerName !== undefined ? { employerName: input.employerName } : {}),
+      ...(company ? { companyId: company.id } : {}),
       ...(input.type !== undefined ? { type: input.type } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
       ...(input.domain !== undefined ? { domain: input.domain } : {}),

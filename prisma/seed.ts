@@ -279,10 +279,42 @@ async function main() {
     });
   }
 
+  const acme = await prisma.company.upsert({
+    where: { name: "Acme Tech" },
+    update: {},
+    create: {
+      name: "Acme Tech",
+      industry: "Information Technology",
+      description:
+        "A demo employer used in the UniBridge seed. Acme Tech builds analytics tools and hires interns through college placement drives.",
+      size: "11–50 employees",
+      location: "Kolkata",
+      verified: true,
+    },
+  });
+  const nova = await prisma.company.upsert({
+    where: { name: "Nova Analytics" },
+    update: {},
+    create: {
+      name: "Nova Analytics",
+      industry: "Information Technology",
+      description:
+        "A demo employer used in the UniBridge seed. Nova Analytics builds internal data products with TypeScript and PostgreSQL.",
+      size: "51–200 employees",
+      location: "Bengaluru",
+      verified: true,
+    },
+  });
+
   const demoJobs = [
     {
+      companyId: acme.id,
       employerName: "Acme Tech",
       type: "INTERNSHIP",
+      employmentType: "INTERNSHIP",
+      experienceLevel: "INTERNSHIP",
+      salaryMin: 20000,
+      salaryMax: 20000,
       title: "Junior Data Analyst Intern",
       description:
         "Work with a senior analyst on SQL reporting, dashboards and data quality checks. You will ship one small analysis each week and present it at the team demo.",
@@ -295,8 +327,13 @@ async function main() {
       applyBy: new Date(Date.now() + 12 * 86_400_000),
     },
     {
+      companyId: nova.id,
       employerName: "Nova Analytics",
       type: "JOB",
+      employmentType: "FULL_TIME",
+      experienceLevel: "FRESHER",
+      salaryMin: 800000,
+      salaryMax: 1000000,
       title: "Associate Software Engineer",
       description:
         "Build internal tools with TypeScript and PostgreSQL. You will pair with a mentor, review code and take small features from design to release.",
@@ -323,6 +360,11 @@ async function main() {
           isOpen: true,
           applyBy: job.applyBy,
           requiredSkills: job.requiredSkills,
+          companyId: job.companyId,
+          employmentType: job.employmentType,
+          experienceLevel: job.experienceLevel,
+          salaryMin: job.salaryMin,
+          salaryMax: job.salaryMax,
         },
       });
     } else {

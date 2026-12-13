@@ -237,3 +237,14 @@ Implemented and checked by hand against a running dev server (demo accounts from
 - Application emails now go through `notifyUser` (in-app row first, best-effort email).
 
 Still open: load testing, full automated test suite, video upload/storage adapter, library CSV export, MFA, and the remaining doc-flagged gaps.
+
+## Build update — 2026-12-13 (job discovery)
+
+- `/jobs` is a three-column search page: shortcut nav, filter form, results, and a side rail with profile strength, skill gaps and preferences. Filters are URL parameters and hit the database.
+- Search supports keywords, employment type, experience level, work mode, location, company, domain, date posted, deadline, minimum match and verified employers, with sorting and pagination (10 per page).
+- Smart search is a deterministic keyword parser (`src/lib/student/smart-search.ts`). It is not AI and the page says so.
+- New pages: `/jobs/saved`, `/jobs/alerts`, `/jobs/preferences`, `/companies/[id]`. `/applications` has status filters, an update column and a stage tracker.
+- `Company`, `JobAlert`, `JobPreference` and `JobReport` tables added. Placement staff creating a drive now create or reuse a company row.
+- The match formula moved to `src/lib/student/match.ts` unchanged (30/25/20/15/10). Unit tests cover it and the parser.
+- Tests: `npm test` (11 passing). CI workflow runs typecheck, tests and build.
+- Still open: external job providers (no credentials, no adapter call site), employer self-service accounts, scheduled alert email (needs a cron with CRON_SECRET), salary filters beyond the stored range.
