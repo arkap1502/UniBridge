@@ -427,11 +427,32 @@ model Book {
   category     BookCategory?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   issues       BookIssue[]
   reservations BookReservation[]
+  stockLog     BookStockLog[]
 
   @@index([collegeId, categoryId])
   @@index([collegeId, subject, semester])
   @@index([collegeId, deletedAt])
   @@map("books")
+}
+
+/// Every stock change is recorded with a reason, so the shelf count can be audited.
+model BookStockLog {
+  id            String   @id @default(uuid())
+  collegeId     String   @map("college_id")
+  bookId        String   @map("book_id")
+  previousStock Int      @map("previous_stock")
+  newStock      Int      @map("new_stock")
+  changeQty     Int      @map("change_qty")
+  reason        String
+  note          String?
+  actorId       String?  @map("actor_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([bookId, createdAt])
+  @@index([collegeId, reason, createdAt])
+  @@map("book_stock_log")
 }
 
 model BookIssue {
@@ -568,6 +589,10 @@ model Application {
   status             String    @default("APPLIED")
   coverNote          String?   @map("cover_note")
   resumePdfKey       String    @map("resume_pdf_key")
+  /// Frozen resume payload captured at apply time, used for the PDF snapshot.
+  resumeSnapshot     Json?     @map("resume_snapshot")
+  /// The exact PDF sent to the employer. Stored privately, never rewritten.
+  resumePdf          Bytes?    @map("resume_pdf")
   matchScoreAtApply  Int?      @map("match_score_at_apply")
   statusUpdatedBy    String?   @map("status_updated_by")
   createdAt          DateTime  @default(now()) @map("created_at")
@@ -637,6 +662,23 @@ model MeetingSignal {
   @@index([meetingId, toId, seq])
   @@index([meetingId, createdAt])
   @@map("meeting_signals")
+}
+
+/* ----------------------------------------------------------- announcements */
+
+model Announcement {
+  id          String    @id @default(uuid())
+  collegeId   String    @map("college_id")
+  title       String
+  body        String
+  published   Boolean   @default(false)
+  createdBy   String?   @map("created_by")
+  publishedAt DateTime? @map("published_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  @@index([collegeId, published, createdAt(sort: Desc)])
+  @@map("announcements")
 }
 
 /* ---------------------------------------------------------------- platform */

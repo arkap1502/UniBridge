@@ -323,3 +323,11 @@ flowchart TD
 | Already applied | "Applied" label with link to My applications |
 | No search results | Friendly message and filter tips |
 | Server error | Generic message with a reference ID (no technical details) |
+
+## 2026-12-13 route delta
+
+Student: `/profile`, `/notifications`, `/announcements`, `/learn/[id]` added; `/dashboard`, `/jobs`, `/jobs/[id]`, `/applications`, `/daily-test`, `/progress`, `/learn`, `/resume`, `/privacy` now load database data.
+
+Staff: `/college/announcements`, `/library/reports` added.
+
+Platform team: `/platform/login` → `/platform` (pending colleges, approve/reject, suspend/reactivate, audit log). Platform admins are redirected out of the student/college shell.

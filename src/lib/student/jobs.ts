@@ -7,6 +7,10 @@ import { recordAudit } from "@/lib/auth/audit";
 import { ApiError, tooManyRequests } from "@/lib/http";
 import { LIMITS, consumeRateLimit } from "@/lib/auth/rate-limit";
 import { addDays, daysBetween, isoDate, shortDate, startOfDay } from "@/lib/student/dates";
+import { getResume } from "@/lib/student/resume";
+import { getStudentProfile } from "@/lib/student/profile";
+import { buildResumePdf } from "@/lib/pdf/resume";
+import { notifyUser } from "@/lib/notify";
 
 /* -------------------------------------------------------------- matching */
 
@@ -313,7 +317,7 @@ export async function applyToJob(
   );
   if (!rate.allowed) throw tooManyRequests(rate.retryAfterSeconds);
 
-  const [context, job, resume] = await Promise.all([
+  const [context, job, resume, resumePayload, profile] = await Promise.all([
     buildMatchContext(userId, collegeId),
     prisma.opportunity.findFirst({
       where: { id: jobId, collegeId },
@@ -323,6 +327,8 @@ export async function applyToJob(
       where: { studentId: userId, deletedAt: null },
       select: { id: true },
     }),
+    getResume(userId),
+    getStudentProfile(userId),
   ]);
 
   if (!job) {
@@ -346,29 +352,59 @@ export async function applyToJob(
     throw new ApiError(409, "RESUME_REQUIRED", "Add your resume before applying.");
   }
 
+  // Freeze the resume at apply time: the employer PDF never changes afterwards.
+  const pdf = await buildResumePdf({
+    fullName: profile.fullName,
+    email: profile.email,
+    phone: profile.phone,
+    college: profile.college.name,
+    headline: resumePayload.headline,
+    summary: resumePayload.summary,
+    education: resumePayload.education,
+    experience: resumePayload.experience,
+    projects: resumePayload.projects,
+    skills: resumePayload.skills,
+    certificates: resumePayload.certificates,
+  });
+
   try {
     const application = await prisma.application.create({
       data: {
         opportunityId: job.id,
         studentId: userId,
         coverNote: coverNote ?? null,
-        // A PDF copy is generated at apply time in the export feature; the key
-        // points at the resume that was current when the student applied.
-        resumePdfKey: `resumes/${userId}/${resume.id}.pdf`,
+        resumePdfKey: `applications/${userId}/${resume.id}.pdf`,
+        resumeSnapshot: {
+          profile: {
+            fullName: profile.fullName,
+            email: profile.email,
+            phone: profile.phone,
+            college: profile.college.name,
+            rollNumber: profile.rollNumber,
+          },
+          resume: {
+            headline: resumePayload.headline,
+            summary: resumePayload.summary,
+            education: resumePayload.education,
+            experience: resumePayload.experience,
+            projects: resumePayload.projects,
+            skills: resumePayload.skills,
+            certificates: resumePayload.certificates,
+          },
+        },
+        resumePdf: Buffer.from(pdf),
         matchScoreAtApply: match.score,
       },
       select: { id: true, status: true },
     });
 
     await Promise.all([
-      prisma.notification.create({
-        data: {
-          userId,
-          kind: "APPLICATION",
-          title: `Applied to ${job.title}`,
-          body: `${job.employerName} has your application. You can track it under Applications.`,
-          link: "/applications",
-        },
+      notifyUser({
+        userId,
+        kind: "APPLICATION",
+        title: `Applied to ${job.title}`,
+        body: `${job.employerName} has your application. You can track it under Applications.`,
+        link: "/applications",
       }),
       recordAudit({
         action: "student.application.created",

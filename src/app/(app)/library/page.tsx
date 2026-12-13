@@ -112,6 +112,11 @@ export default async function LibraryPage({ searchParams }: { searchParams: Para
           <ActionLink href="/library/resources" icon="bookOpen">
             Digital resources
           </ActionLink>
+          {viewer.isStaff ? (
+            <ActionLink href="/library/reports" icon="chart">
+              Stock &amp; reports
+            </ActionLink>
+          ) : null}
           {viewer.isStaff ? null : (
             <ActionLink href="/library/loans" icon="clock">
               My loans

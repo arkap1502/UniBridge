@@ -547,3 +547,10 @@ Keep a contact list: tech lead, hosting support, domain registrar, legal adviser
 | Quarterly access review | Tech lead |
 | Quarterly restore drill | Tech lead |
 | Reviewing security-related pull requests | Two named reviewers |
+
+## 2026-12-13 security notes
+
+- Platform admin uses a separate login (`/api/v1/platform/auth/login`) with the same Argon2id, lockout, rate-limit and audit rules. Every platform route calls `requirePlatformSession`; the role check never runs in the browser. Suspending or rejecting a college also deletes its users' sessions.
+- Application PDFs are stored as BYTEA and served only to the owning student or placement staff of the same college. Snapshots are immutable after apply.
+- CSV import rejects cells starting with `=`, `+`, `-` or `@`, caps rows at 200 and file at 200 KB, and validates every cell before a transactional write.
+- Stock changes lock the book row, keep `available <= total`, and write `book_stock_log` in the same transaction.

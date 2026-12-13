@@ -135,6 +135,72 @@ export async function getCourse(
   };
 }
 
+export type StudyVideo = {
+  id: string;
+  title: string;
+  position: number;
+  durationSec: number | null;
+  secondsWatched: number;
+  completed: boolean;
+  percent: number;
+  scanStatus: string;
+  /** Only public https links are sent to the browser; private keys stay server-side. */
+  playableUrl: string | null;
+};
+
+export type StudyCourse = CourseListItem & {
+  videos: StudyVideo[];
+};
+
+/** Course detail for the student player, with private storage keys filtered out. */
+export async function getCourseForStudy(
+  userId: string,
+  collegeId: string,
+  courseId: string,
+): Promise<StudyCourse> {
+  const course = await prisma.course.findFirst({
+    where: { id: courseId, collegeId },
+    include: {
+      videos: {
+        orderBy: { position: "asc" },
+        select: {
+          id: true,
+          title: true,
+          position: true,
+          durationSec: true,
+          storageKey: true,
+          scanStatus: true,
+          progress: { where: { studentId: userId }, select: { secondsWatched: true, completed: true } },
+        },
+      },
+    },
+  });
+  if (!course) {
+    throw new ApiError(404, "COURSE_NOT_FOUND", "That course could not be found.");
+  }
+
+  const summary = summarise(course);
+  return {
+    ...summary,
+    videos: course.videos.map((video) => {
+      const progress = video.progress[0];
+      const secondsWatched = progress?.secondsWatched ?? 0;
+      const duration = video.durationSec ?? 0;
+      return {
+        id: video.id,
+        title: video.title,
+        position: video.position,
+        durationSec: video.durationSec,
+        secondsWatched,
+        completed: progress?.completed ?? false,
+        percent: duration > 0 ? Math.min(100, Math.round((secondsWatched / duration) * 100)) : 0,
+        scanStatus: video.scanStatus,
+        playableUrl: /^https:\/\/[^\s]+$/i.test(video.storageKey) ? video.storageKey : null,
+      };
+    }),
+  };
+}
+
 /** Saves watch position; a video counts as complete at 95% or when told so. */
 export async function saveVideoProgress(
   userId: string,

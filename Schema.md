@@ -647,3 +647,12 @@ Sessions were planned in Redis, keyed by a random session ID.
 - Sample questions for two domains, for testing.
 - A demo college (`COL-DEMO26`), a demo student and a demo staff account, created in development only (`src/lib/demo.ts`, `src/lib/student/seed.ts`).
 - Seed books, courses, videos, drives and applications so the desk screens are not empty.
+
+## 2026-12-13 additions
+
+- `book_stock_log` — id, college_id, book_id, previous_stock, new_stock, change_qty, reason, note, actor_id, created_at. Indexed by book and by college+reason.
+- `applications.resume_snapshot` (JSONB, nullable) — frozen resume payload at apply time.
+- `applications.resume_pdf` (BYTEA, nullable) — the exact PDF sent with the application.
+- `announcements` — id, college_id, title, body, published, created_by, published_at, created_at, updated_at.
+
+Migrations: `20261213105122_library_stock_and_application_snapshot`, `20261213105558_application_pdf_snapshot`, `20261213110326_announcements` (all applied).

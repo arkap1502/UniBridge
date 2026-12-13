@@ -21,6 +21,7 @@ const studentNav: readonly NavGroup[] = [
     items: [
       { label: "Library", href: "/library", icon: "library" },
       { label: "Meet", href: "/meet", icon: "video" },
+      { label: "Announcements", href: "/announcements", icon: "bell" },
       {
         label: "Jobs",
         href: "/jobs",
@@ -32,7 +33,11 @@ const studentNav: readonly NavGroup[] = [
   },
   {
     label: "Account",
-    items: [{ label: "Privacy", href: "/privacy", icon: "shield" }],
+    items: [
+      { label: "Profile", href: "/profile", icon: "idCard" },
+      { label: "Notifications", href: "/notifications", icon: "bell" },
+      { label: "Privacy", href: "/privacy", icon: "shield" },
+    ],
   },
 ];
 
@@ -53,6 +58,7 @@ const collegeNav: readonly NavGroup[] = [
       { label: "Meet", href: "/meet", icon: "video" },
       { label: "Placements", href: "/college/placements", icon: "briefcase" },
       { label: "Verifications", href: "/college/verifications", icon: "checkCircle", badge: "3" },
+      { label: "Announcements", href: "/college/announcements", icon: "bell" },
       { label: "Staff", href: "/college/staff", icon: "idCard" },
     ],
   },

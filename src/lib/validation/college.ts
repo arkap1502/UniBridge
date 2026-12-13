@@ -160,6 +160,36 @@ export const bookUpdateSchema = bookSchema
 
 export type BookUpdateInput = z.infer<typeof bookUpdateSchema>;
 
+export const STOCK_REASONS = [
+  "ADDED",
+  "LOST",
+  "DAMAGED",
+  "CORRECTION",
+  "IMPORTED",
+  "ISSUED",
+  "RETURNED",
+] as const;
+
+export const stockAdjustSchema = z.object({
+  reason: z.enum(STOCK_REASONS),
+  changeQty: z.coerce
+    .number()
+    .int("Use a whole number.")
+    .min(-10_000)
+    .max(10_000)
+    .refine((value) => value !== 0, "Enter a change other than zero."),
+  note: optionalText(300),
+});
+
+export type StockAdjustInput = z.infer<typeof stockAdjustSchema>;
+
+export const bookImportSchema = z.object({
+  csv: z.string().min(1, "Paste or upload a CSV file.").max(200_000),
+  commit: z.boolean().optional(),
+});
+
+export type BookImportInput = z.infer<typeof bookImportSchema>;
+
 export const issueBookSchema = z.object({
   rollNumber: z.string().trim().min(1, "Enter a Student ID.").max(32),
   days: z.coerce.number().int().min(1).max(60).optional(),
@@ -205,6 +235,24 @@ export const resourceUpdateSchema = resourceSchema
   .refine((value) => Object.keys(value).length > 0, { message: "Change at least one field." });
 
 export type ResourceUpdateInput = z.infer<typeof resourceUpdateSchema>;
+
+/* ------------------------------------------------------------ announcements */
+
+export const announcementSchema = z.object({
+  title: z.string().trim().min(3, "Enter a title.").max(140, "Keep the title under 140 characters."),
+  body: z.string().trim().min(5, "Write the announcement.").max(4000, "Keep this under 4000 characters."),
+  publish: z.boolean().optional(),
+});
+
+export const announcementUpdateSchema = z
+  .object({
+    title: z.string().trim().min(3).max(140).optional(),
+    body: z.string().trim().min(5).max(4000).optional(),
+    published: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Change at least one field.",
+  });
 
 /* ------------------------------------------------------------------- staff */
 

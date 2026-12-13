@@ -105,6 +105,21 @@ export async function sendPasswordResetEmail(to: string, url: string): Promise<v
   });
 }
 
+/** Event email for an in-app notification. Links are app paths, never tokens. */
+export async function sendEventEmail(
+  to: string,
+  fullName: string,
+  title: string,
+  body: string,
+  url: string,
+): Promise<void> {
+  await send({
+    to,
+    subject: title,
+    text: `Hello ${fullName},\n\n${body}\n\nOpen UniBridge: ${url}\n\nYou can change email preferences in your privacy settings.`,
+  });
+}
+
 export async function sendAccountExistsNotice(to: string): Promise<void> {
   await send({
     to,

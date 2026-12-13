@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/auth/audit";
 import { ApiError } from "@/lib/http";
 import { daysBetween, shortDate, startOfDay } from "@/lib/student/dates";
+import { notifyUser } from "@/lib/notify";
 import type {
   OpportunityInput,
   OpportunityUpdateInput,
@@ -349,16 +350,14 @@ export async function setApplicationStatus(
   });
 
   await Promise.all([
-    prisma.notification.create({
-      data: {
-        userId: application.studentId,
-        kind: "APPLICATION",
-        title: `${application.opportunity.employerName}: ${input.status.toLowerCase()}`,
-        body:
-          input.note ??
-          `Your application for ${application.opportunity.title} is now ${input.status.toLowerCase()}.`,
-        link: "/applications",
-      },
+    notifyUser({
+      userId: application.studentId,
+      kind: "APPLICATION",
+      title: `${application.opportunity.employerName}: ${input.status.toLowerCase()}`,
+      body:
+        input.note ??
+        `Your application for ${application.opportunity.title} is now ${input.status.toLowerCase()}.`,
+      link: "/applications",
     }),
     recordAudit({
       action: "college.application.status_changed",

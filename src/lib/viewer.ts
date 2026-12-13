@@ -106,6 +106,8 @@ export const getViewer = cache(async (): Promise<Viewer> => {
       store.get(PREVIEW_ROLE_COOKIE)?.value === "college" ? previewStaff : previewStudent;
   }
   if (!context) redirect("/login");
+  // Platform team members never use the college or student shell.
+  if (context.user.role === "PLATFORM_ADMIN") redirect("/platform");
 
   const name = context.staff?.fullName ?? context.student?.fullName ?? context.user.email;
   const firstName = name.split(/\s+/)[0] ?? name;

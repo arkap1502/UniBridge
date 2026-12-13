@@ -223,3 +223,17 @@ Track each protection from `UniBridge_security.md`.
 | 2 | Student APIs, college roster, analytics, videos, staff | | Library |
 | 3 | Library (books, holds, requests, resources, loans), placements | | Jobs screen |
 | 4 | Student jobs API, apply and withdraw, meetings | Design data still on many screens | Wire the student screens to the APIs |
+
+## Build update — 2026-12-13 (student, platform, library, announcements)
+
+Implemented and checked by hand against a running dev server (demo accounts from `prisma/seed.ts`):
+
+- Student screens now read real data: dashboard, jobs, job detail, applications, daily test, progress, learn, resume, profile, privacy, notifications, announcements.
+- Resume editor writes to PostgreSQL and `GET /api/v1/student/resume/pdf` returns a real PDF.
+- Applying stores a frozen resume snapshot and the exact PDF in `applications.resume_pdf` / `resume_snapshot`; students and placement staff can download it.
+- Platform admin area: `/platform/login`, `/platform`, `POST /api/v1/platform/colleges/[id]` (approve, reject, suspend, reactivate). Approval issues a unique `COL-XXXXXX` code and writes an audit row.
+- Library: `book_stock_log` table with reason-coded adjustments, CSV import (preview + commit, 200 rows / 200 KB, formula-injection block), and four reports at `/library/reports`.
+- Announcements: `announcements` table, staff composer at `/college/announcements`, published notices at `/announcements`.
+- Application emails now go through `notifyUser` (in-app row first, best-effort email).
+
+Still open: load testing, full automated test suite, video upload/storage adapter, library CSV export, MFA, and the remaining doc-flagged gaps.

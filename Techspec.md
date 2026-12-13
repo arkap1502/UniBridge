@@ -290,3 +290,16 @@ Access-control tests are required: for each endpoint, a test proves that other r
 
 - Structured JSON logs with request ID, user ID, and role. No passwords, tokens, or full resume content in logs.
 - Alerts on error spikes, many failed logins, and unusual download volume.
+
+## 2026-12-13 endpoint delta
+
+New routes:
+
+- `GET /api/v1/student/resume/pdf` — server-rendered PDF via `pdf-lib`.
+- `GET /api/v1/student/applications/[id]/pdf` — frozen application PDF (owner only).
+- `GET /api/v1/college/applications/[id]/pdf` — same file, placement roles, college-scoped.
+- `POST /api/v1/platform/auth/login`, `GET /api/v1/platform/colleges`, `POST /api/v1/platform/colleges/[id]`, `GET /api/v1/platform/audit`.
+- `POST /api/v1/college/library/books/[id]/stock`, `POST /api/v1/college/library/import`, `GET /api/v1/college/library/reports`.
+- `GET/POST /api/v1/college/announcements`, `PATCH/DELETE /api/v1/college/announcements/[id]`.
+
+New pages: `/profile`, `/notifications`, `/announcements`, `/learn/[id]`, `/library/reports`, `/platform`, `/platform/login`, `/college/announcements`.
