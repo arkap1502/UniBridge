@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.2 (Draft) |
+| Version | 0.3 (Draft) |
 | Purpose | How this website is protected against common web attacks |
 | Related docs | UniBridge_Techspec.md, UniBridge_Schema.md, UniBridge_Rules.md, UniBridge_Tracker.md |
 
@@ -21,6 +21,8 @@ Our approach:
 5. **Verify**: test regularly (scans, reviews, drills).
 
 Because this platform holds student records, resumes, scores, and job applications, we also treat **broken access control** (one user reading another's data) as a top risk, even though it is not on your list. It is the most common serious web flaw.
+
+> **Where the build stands (13 December 2026).** This document describes the target controls. The code samples below use Express and Helmet for illustration; the app is Next.js and sets the same headers in `src/middleware.ts`. Built and working: Argon2id, server-side sessions with a hashed token, CSRF double-submit plus origin check, login rate limits and lockout, generic errors, CSP with a nonce, `frame-ancestors 'none'`, `nosniff`, body size caps, Zod on every request, college-scoped queries, audit logging, and per-route limits. Not built: MFA, CAPTCHA, Redis, object storage and signed URLs, antivirus scanning, CSV import protection (no import), automated access-control tests, CI scans, edge WAF, backups. Read "not built" as a known gap, not as a silent one.
 
 ## 1. Core Principles
 
@@ -56,6 +58,7 @@ Because this platform holds student records, resumes, scores, and job applicatio
 | Vulnerable components | Lockfile, `npm audit`, Dependabot, SCA scans, minimal dependencies |
 | Broken access control (IDOR) | Ownership checks in every query, UUIDs, automated access tests |
 | Unfair or manipulated job matching | Input allow-list (no personal traits), explainable scores, server-side eligibility checks, tests |
+| Meeting room abuse | College-scoped room codes, session identity, per-user limits, no recording, host or staff can end |
 
 ## 3. Injection Attacks
 
@@ -68,8 +71,7 @@ Because this platform holds student records, resumes, scores, and job applicatio
 - If raw SQL is ever needed, use the tagged template (`$queryRaw`), which parameterises values. Never use `$queryRawUnsafe` or join strings.
 - Validate every input with Zod before it reaches a query (type, length, allowed characters).
 - Sort fields and column names come from a fixed allow-list, never from the request.
-- The application database user has only `SELECT`, `INSERT`, `UPDATE`, `DELETE` on needed tables. No `DROP`, no superuser, and no `UPDATE` or `DELETE` on `audit_logs`.
-- Database errors are never shown to users.
+- The application database user has only `SELECT`, `INSERT`, `UPDATE`, `DELETE` on needed tables. No `DROP`, no superuser, and no `UPDATE` or `DELETE` on `audit_logs`. **Not in place yet:** development connects as the owner of every table, so this separation must be created with a migration and a second role before launch.
 
 ```ts
 // Safe: values are parameters
@@ -191,8 +193,8 @@ app.post('/api/v1/auth/login', loginLimiter, loginHandler);
 ### 4.3 Session Hijacking
 
 **Defences**
-- Session ID is a long random value stored in Redis; the browser holds only the cookie.
-- Cookie flags: `HttpOnly`, `Secure`, `SameSite=Lax` (or `Strict`), `__Host-` prefix, no `Domain` attribute.
+- Session ID is a long random value; only its SHA-256 hash is stored, in the PostgreSQL `sessions` table. The browser holds only the cookie. Redis was the plan; it is not used.
+- Cookie flags: `HttpOnly`, `Secure`, `SameSite=Lax` (or `Strict`), `__Host-` prefix, no `Domain` attribute. The current build uses `__Host-ub.sid` in production and `ub.sid` on local HTTP, where a `Secure` cookie would be dropped.
 - **New session ID on login** and when privileges change (prevents session fixation).
 - Idle timeout 30 minutes; absolute timeout 12 hours (shorter for back-office accounts). Sessions are ended on password change and on "log out of all devices".
 - HTTPS and HSTS everywhere, so tokens cannot be sniffed.
@@ -335,14 +337,25 @@ if (!student) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
 - **Two steps:** *preview* saves nothing and shows errors; *commit* saves only valid rows inside one transaction.
 - **Formula injection:** any cell starting with `=`, `+`, `-`, `@`, tab, or carriage return is prefixed with a single quote (or rejected) so it cannot execute as a formula in Excel or Sheets later.
 - Only the librarian or college admin of that college can import, and every row is saved with that college's ID taken from the session, never from the file.
-- Imports are rate limited, logged in `audit_logs` and `book_stock_log`, and the original file is not kept.
+- Imports are rate limited, logged in `audit_logs` and `book_stock_log`, and the original file is not kept. These rules apply when import is built; today no import route exists, so no file is accepted at all.
 
 ### 6.7 Library Changes and Stock Integrity
 
-- Only `LIBRARIAN` and `COLLEGE_ADMIN` roles of the **same college** can add, edit, hide, or adjust books; students have read-only access.
-- Stock changes and issue/return run in a **database transaction with a row lock** so two librarians cannot push the count below zero.
-- Every change is written to `book_stock_log` (who, when, how many, why), which cannot be edited from the app.
-- Student ID typed when issuing a book is searched **inside the librarian's college only**.
+- Only `LIBRARIAN` and `COLLEGE_ADMIN` roles of the **same college** can add, edit, hide, or change a book; students have read-only access to the catalogue.
+- Stock changes and borrow/return run in a **database transaction with a row lock** so two people cannot push the count below zero or above the total. This is built.
+- Every change is written to `audit_logs` with the actor and the book id. **Not built:** the `book_stock_log` table and the change-with-a-reason step. A missing log means a copy count change is not explained; treat this as a gap before launch.
+- The Student ID typed when issuing a book is searched **inside the librarian's college only** (by roll number).
+
+### 6.7a Library Self-Service (holds, returns, requests, resources)
+
+- A student can only borrow from their own college: every book lookup includes `college_id` from the session.
+- Borrow and return lock the book row inside a transaction and keep `available_copies` between 0 and `total_copies`, so two clicks cannot take the last copy twice or add a copy twice.
+- A student holds at most 4 books and 4 open holds, and cannot borrow while a book is overdue.
+- A hold is only accepted when no copy is free; fulfilling it issues the book through the same locked path.
+- A purchase request is scoped to the student's college; only `LIBRARIAN` and `COLLEGE_ADMIN` can decide it, and the student is notified.
+- Digital resources are scoped by college. `storage_key` stays on the server; the UI shows a link only when the key is already a public `https` URL. A private key is never sent to the browser.
+- Due reminders are one per loan per day, so a staff click cannot spam a student.
+- Every borrow, return, hold, request decision and resource change is written to the audit log.
 
 ### 6.8 Job Matching and Applying
 
@@ -358,7 +371,7 @@ if (!student) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
 - Job titles and descriptions are shown as plain text; `info_url` must be `https:` and is shown as a link only, never fetched by the server.
 - Search and apply endpoints are rate limited; status changes and applications are written to `audit_logs`.
 
-**Implemented placement controls (1 December 2026).**
+**Implemented placement controls (13 December 2026).**
 
 - Every `/api/v1/college/*` placement route calls `requireCollegeSession`. Reads use the `collegeRead` limit; writes use `collegeWrite` and additionally require the `PLACEMENT` or `COLLEGE_ADMIN` role through `PLACEMENT_ROLES`. `FACULTY` and `LIBRARIAN` can view the board but cannot publish, close, or change a status.
 - `POST`, `PATCH`, and the application update all call `assertCsrf` before the session check and parse the body with a Zod schema (`opportunitySchema`, `opportunityUpdateSchema`, `applicationStatusSchema`). JSON bodies are size-capped by the shared request helper.
@@ -366,6 +379,24 @@ if (!student) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
 - A staff member cannot move a `WITHDRAWN` application; the service returns 409 `APPLICATION_WITHDRAWN`.
 - Publishing writes `college.placement.created`, editing or closing writes `college.placement.updated`, and a status change writes `college.application.status_changed`, each with the actor and target id. Status changes also create the student's in-app notification in the same request.
 - The board only counts a drive as open when `is_open` is true and `apply_by` is null or today or later, so an expired drive cannot inflate the placement statistics.
+
+### 6.9 Meetings
+
+**Risk:** a stranger joins a call, a room code leaks across colleges, or the server is forced to store or relay media.
+
+**Defences in place**
+- Any signed-in account at an **approved college** may create a room. Identity always comes from the session, never from the request.
+- A room is looked up by code **inside the caller's college**, so a code from another college returns 404.
+- Presence and WebRTC signal rows are the only meeting data stored. Signal rows are addressed to one participant and deleted after two minutes. No audio, video, transcript or recording is stored or relayed.
+- The room is capped at 20 present participants; a participant counts as present only for 25 seconds after their last poll.
+- The host or any staff member may end the room; all later polls return 409.
+- Per-user limits: 300 polls and 120 writes per minute.
+- Camera and microphone are allowed **only** on `/meet/*`; every other path sends `camera=()`, `microphone=()`.
+- Room creation and ending are written to the audit log.
+
+**Gaps**
+- No TURN relay, so peers behind strict NAT can fail to connect. Add one before relying on meetings outside a campus network.
+- A room code is a bearer secret for that college. Do not post it publicly.
 
 ## 7. Malware and Ransomware
 
@@ -467,6 +498,8 @@ Test against the **OWASP Top 10** and the **OWASP ASVS** checklist. Only test sy
 Keep a contact list: tech lead, hosting support, domain registrar, legal adviser.
 
 ## 15. Pre-Launch Security Checklist
+
+**Status on 13 December 2026:** 8 of the application items have code behind them (validation, CSP, no shell, CSRF, scoped queries, generic errors, scripts free of `dangerouslySetInnerHTML`); 4 do not (access-control tests, PDF/upload controls, import protections, matching test). Nothing in the infrastructure or process list is done. The checklist stays unchecked until each item is verified.
 
 **Application**
 - [ ] All inputs validated with Zod; no string-built SQL

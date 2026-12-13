@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Implemented for the college placement screens |
+| Status | Implemented for the college placement screens; updated 13 December 2026 |
 | Screens | `/college/placements`, placement cards on `/college` |
 | APIs | `/api/v1/college/placements`, `/api/v1/college/placements/[id]`, `/api/v1/college/placements/[id]/applicants`, `/api/v1/college/applications/[id]` |
 | Related docs | `PRD.md` (section 6.4.1), `Techspec.md`, `Schema.md`, `Tracker.md` |
@@ -124,11 +124,16 @@ college, applies the partial update accepted by `opportunityUpdateSchema`, and w
 
 ## 14. What students see
 
-Students never call the college endpoints. The student jobs API lists only drives from
-their own college with `isOpen` true, and the match engine marks a drive ineligible once its
-deadline has passed. Closing a drive here therefore removes it from the student list without any
-extra work, while the applications already received stay intact for the placement cell. The student
-jobs screen still renders the design deck data and is the next screen to connect to this API.
+Students never call the college endpoints. The student jobs API (`/api/v1/student/jobs`)
+lists only drives from their own college with `isOpen` true, and the match engine marks a drive
+ineligible once its deadline has passed. Closing a drive here therefore removes it from the student
+list without any extra work, while the applications already received stay intact for the placement
+cell.
+
+The student side is built at API level: list with match reasons, detail, save, apply with
+eligibility checks, withdraw and "My applications" (`src/lib/student/jobs.ts`). What is not built is
+the screen: `/jobs`, `/jobs/[id]` and `/applications` still render design deck data. Connecting them
+is the next step. There is also no PDF copy of the resume; the application stores a resume key.
 
 ## 15. The applicant drawer
 
@@ -247,6 +252,11 @@ checks rather than a committed test suite.
 The current workspace intentionally stops short of a full placement suite. Editing every
 field of an existing drive is supported by the PATCH endpoint but has no form yet; the UI only
 closes and reopens. There is no delete, bulk CSV import, or pagination beyond the 50 most relevant
-drives. The student jobs screen is still deck data. The drawer needs a focus trap and focus return.
-Automated tests for publishing, closing, applicant access and status transitions should be added
-with the shared test setup before the placement cell depends on this in production.
+drives. The drawer needs a focus trap and focus return. Automated tests for publishing, closing,
+applicant access and status transitions should be added with the shared test setup before the
+placement cell depends on this in production.
+
+Two gaps closed since the first version of this note: the student jobs API now exists (section 14),
+and applications can be withdrawn by the student. Three gaps remain on the student side: the jobs
+and applications screens still show deck data, no PDF copy of the resume is generated at apply time,
+and match scores are computed on each read rather than stored.

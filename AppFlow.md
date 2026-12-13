@@ -2,8 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.2 (Draft) |
+| Version | 0.3 (Draft) |
 | Related docs | UniBridge_PRD.md, UniBridge_Techspec.md, UniBridge_Schema.md |
+
+> **Current build (13 December 2026).** Routes are not prefixed with `/student` or `/college/library`: student screens sit at the top level (`/dashboard`, `/jobs`, `/library`), and the college library is the staff view of `/library`. Screens with **live** data read from the database. Screens marked **mock** still show design samples from `src/lib/app-data.ts` and `src/lib/deck-data.ts`; their APIs exist and are listed in `Techspec.md`.
 
 This document shows how each person moves through the website: what they see, what they can do, and what happens next.
 
@@ -27,6 +29,8 @@ flowchart TD
 ```
 
 ## 2. Registration and Login
+
+> **Current build (13 December 2026).** Registration, email verification, login with College ID + Student ID or Staff ID + password, generic errors, rate limits and password reset are live. MFA is not built, so the "MFA required?" step does not run. College approval by the platform team is not built: a new college stays `PENDING` and an operator must change its status in the database.
 
 ```mermaid
 flowchart TD
@@ -84,6 +88,7 @@ flowchart TD
   SD --> PR[Progress]
   SD --> LV[Learn: videos and notes]
   SD --> LB[Library]
+  SD --> ME[Meet: video room]
   SD --> JB[Jobs for you]
   SD --> AP[My applications]
   SD --> NT[Notifications]
@@ -98,19 +103,52 @@ flowchart TD
 
 ### Student pages
 
-| Page | Route | Purpose |
-|------|-------|---------|
-| Dashboard | `/student` | Summary, streak, matched jobs, notices |
-| Profile | `/student/profile` | Personal and college details, job preferences |
-| Resume | `/student/resume` | Build, preview, download |
-| Daily test | `/student/test` | Today's questions |
-| Progress | `/student/progress` | Scores, topics, history |
-| Learn | `/student/learn` | Courses and videos |
-| Library | `/student/library` | Book search and stock |
-| Jobs for you | `/student/jobs` | Ranked jobs, search, filters |
-| Job details | `/student/jobs/:id` | Description, "Why you match", apply |
-| My applications | `/student/applications` | Status of every application |
-| Privacy | `/student/privacy` | What data is used for matching and who can see it |
+| Page | Route | Purpose | Live data? |
+|------|-------|---------|------------|
+| Dashboard | `/dashboard` | Summary, streak, matched jobs, notices | Mock |
+| Resume | `/resume` | Build, preview, download | Mock (API exists; no PDF yet) |
+| Daily test | `/daily-test` | Today's questions | Mock (API exists) |
+| Progress | `/progress` | Scores, topics, history | Mock (API exists) |
+| Learn | `/learn` | Courses and videos | Mock (API exists) |
+| Library | `/library` | Search, borrow, hold, request, stock | Live |
+| My loans | `/library/loans` | Borrowed, returned and requested books | Live |
+| Digital resources | `/library/resources` | Notes, question papers, journals | Live |
+| Meet | `/meet` | Create or join a video room | Live |
+| Meeting room | `/meet/[code]` | The call itself | Live |
+| Jobs for you | `/jobs` | Ranked jobs, search, filters | Mock (API exists) |
+| Job details | `/jobs/[id]` | Description, "Why you match", apply | Mock (API exists) |
+| My applications | `/applications` | Status of every application | Mock (API exists) |
+| Privacy | `/privacy` | What data is used for matching and who can see it | Live text, mock toggles |
+
+There is no student profile page yet. The profile API at `/api/v1/student/profile` reads and updates the domain and job preferences.
+
+## 3A. Meetings
+
+```mermaid
+flowchart TD
+  M[/meet/] --> C[Create a room: give it a title]
+  C --> L[Get a code like abc-defg-hij]
+  L --> S[Share the code or link]
+  S --> J[Another member of the same college opens /meet/code]
+  J --> F[Enter the room: camera and microphone prompt]
+  F --> P[Peers connect through WebRTC]
+  P --> E[Host or staff ends the room]
+  P --> X[Member leaves the room]
+```
+
+| Area | Rule |
+|------|------|
+| Who can join | Any active account at an approved college. The room is found by code **inside the caller's college only** |
+| Size | Up to 20 present participants; a participant counts as present for 25 seconds after the last poll |
+| Media | Audio and video go directly between browsers. The server stores only presence and connection signals |
+| Signals | Rows are deleted after two minutes. No recording, no transcript |
+| Ending | The host or any staff member can end the room; every participant's next poll returns 409 `MEETING_ENDED` |
+| Rate limits | 300 polls and 120 writes per minute per user |
+
+| Page | Route |
+|------|-------|
+| Room list and create form | `/meet` (students and staff) |
+| The call | `/meet/[code]` |
 
 ## 4. Smart Job Matching Flow
 
@@ -128,6 +166,8 @@ flowchart LR
 ```
 
 **Score recipe:** domain fit 30%, skills fit 25%, performance 20%, progress 15%, eligibility and preferences 10%.
+
+> **Current build (13 December 2026).** Scores are computed when the jobs list or a job page is read; there is no worker, queue or stored recommendation table. The API at `/api/v1/student/jobs` sorts eligible jobs first, then by score. The `/jobs` screen still shows design data.
 
 ### "Jobs for you" screen
 
@@ -166,6 +206,8 @@ flowchart LR
 
 The placement cell updates the status; the student is notified each time. A withdrawn application stays visible but cannot be moved by staff, and the API returns `409 APPLICATION_WITHDRAWN` if it is attempted.
 
+> **Current build (13 December 2026).** Apply and withdraw exist in the API (`/api/v1/student/jobs/[id]/apply`, `/api/v1/student/applications/[id]/withdraw`) with server-side eligibility checks. No PDF copy of the resume is generated; the application stores only a resume key. The apply and applications screens still show design data.
+
 ## 6. College Flow
 
 ```mermaid
@@ -187,16 +229,19 @@ flowchart TD
 
 ### College pages
 
-| Page | Route | Role |
-|------|-------|------|
-| Dashboard | `/college` | All college staff |
-| Students | `/college/students` | College admin |
-| Analytics | `/college/analytics` | Admin, faculty, placement |
-| Videos | `/college/videos` | Faculty |
-| Library | `/college/library` | Librarian, college admin |
-| Placements | `/college/placements` | All college staff; publish, close, and status actions are limited to placement officer and college admin |
-| Drive form and applicants | Same page (in-page form and drawer) | Placement officer, college admin |
-| Staff | `/college/staff` | College admin |
+| Page | Route | Role | Live data? |
+|------|-------|------|------------|
+| Dashboard | `/college` | All college staff | Live |
+| Students | `/college/students` | Admin, faculty, placement | Live |
+| Student detail | `/college/students/[id]` | Same | Live |
+| Verifications | `/college/verifications` | Admin, faculty, placement | Live |
+| Analytics | `/college/analytics` | Admin, faculty, placement | Live |
+| Videos | `/college/videos` | Admin, faculty, placement | Live (records only) |
+| Library | `/library` | Librarian, college admin | Live |
+| Digital resources | `/library/resources` | Librarian, college admin | Live |
+| Placements | `/college/placements` | All college staff; publish, close, and status actions are limited to placement officer and college admin | Live |
+| Staff | `/college/staff` | College admin | Live |
+| Meet | `/meet` | All staff | Live |
 
 **Placement workspace.** `/college/placements` is one page rather than three routes. It shows the real board with open, closed, and all tabs, a search box, four summary cards, and an application funnel. "Publish a drive" opens a form in the page; an applicant list opens in a right-hand drawer; closing or reopening a drive and changing an application's status happen from the card or drawer. The Export button builds a CSV of the drives currently visible. Expired deadlines are labelled **Expired** and counted as closed. The design plan's separate `/college/placements/new` and `/college/placements/:id/applicants` pages were therefore not built; the same tasks happen in place. Full behaviour is in `docs/placements.md`.
 
@@ -216,41 +261,55 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  A[Librarian adds book with copies] --> B[available = total]
-  B --> C{Issue book}
-  C -->|available > 0| D[available - 1]
-  C -->|available = 0| E[Show Out of stock]
-  D --> F[Student returns book] --> G[available + 1]
+  A[Student borrows an in-stock title] --> B[available - 1 in a locked transaction]
+  B --> C[Due in 14 days]
+  C --> D[Student returns it in the browser]
+  D --> E[available + 1, capped at total]
+  C --> F[Desk sends a due reminder, once per loan per day]
+  A2[Every copy is out] --> G[Student holds the title]
+  G --> H[Desk marks it ready, fulfils or cancels]
+  H -->|Fulfil| I[Issue row created and available - 1]
 ```
+
+Rules enforced on the server:
+- A student holds at most 4 books and 4 titles.
+- A student with an overdue book cannot borrow another.
+- A book already on loan to the same student cannot be borrowed again.
+- A hold is only for a title with zero free copies; an in-stock title is borrowed directly.
+- A book with copies on loan cannot be removed; the removal is a soft delete.
 
 ## 8A. College Library Update Flow
 
 ```mermaid
 flowchart TD
-  LD[College dashboard] --> LS[Library section]
+  LD[College dashboard] --> LS[Library: /library staff view]
   LS --> A1[Add book] --> A2[Fill details and copies] --> A3[Save]
-  LS --> E1[Search own books] --> E2[Edit details or hide book]
-  LS --> ST1[Update stock] --> ST2[Add copies or reduce with reason] --> ST3[Saved + stock log entry]
-  LS --> IM1[Import CSV] --> IM2[Preview: valid rows and errors] --> IM3[Confirm] --> IM4[Valid rows saved]
-  LS --> IS1[Issue book] --> IS2[Enter Student ID + due date] --> IS3[Available copies - 1]
-  LS --> RT1[Return book] --> RT2[Available copies + 1]
-  LS --> RP[Reports: out of stock, low stock, overdue, most issued]
+  LS --> E1[Search own books] --> E2[Edit details or copy count]
+  LS --> HD1[Holds queue] --> HD2[Mark ready, fulfil or cancel] --> HD3[Student notified]
+  LS --> RQ1[Purchase requests] --> RQ2[Approve or reject] --> RQ3[Student notified]
+  LS --> IS1[Issue by Student ID] --> IS2[Available copies - 1]
+  LS --> RT1[Return] --> RT2[Available copies + 1, capped at total]
+  LS --> RM1[Send due and overdue reminders] --> RM2[One notice per loan per day]
+  LS --> RS1[Digital resources] --> RS2[Add, edit, hide]
   A3 --> SV[Students see updated status]
-  ST3 --> SV
-  IM4 --> SV
+  HD3 --> SV
+  RT2 --> SV
 ```
+
+**Not built (still on the plan):** stock change with a reason and a stock log, CSV import with preview, and report screens. The staff view shows overdue, due-soon, on-loan and hold counts in its summary cards.
 
 | Page | Route | Who |
 |------|-------|-----|
-| Library home and search | `/college/library` | Librarian, college admin |
-| Add book | `/college/library/books/new` | Librarian, college admin |
-| Edit book and stock | `/college/library/books/:id` | Librarian, college admin |
-| CSV import | `/college/library/import` | Librarian, college admin |
-| Issue and return | `/college/library/issues` | Librarian |
-| Reports | `/college/library/reports` | Librarian, college admin |
-| Stock history | `/college/library/history` | Librarian, college admin |
-
-CSV columns: `title, author, isbn, publisher, edition, language, category, shelf_location, copies`. A sample file can be downloaded from the import page.
+| Library home, inventory, holds and requests | `/library` | Librarian, college admin (staff view) |
+| Add book | `/library` (in-page form) | Librarian, college admin |
+| Edit book and copy count | `/library` (inline actions) | Librarian, college admin |
+| Issue a book to a Student ID | `/library` (hold or issue action) | Librarian, college admin |
+| Digital resources | `/library/resources` | Librarian, college admin |
+| Student catalogue, borrow, return, holds, requests | `/library` | Student |
+| Loan history | `/library/loans` | Student |
+| CSV import | Not built | — |
+| Reports | Not built (the desk shows overdue, due-soon and on-loan counts) | — |
+| Stock history | Not built (no `book_stock_log` table) | — |
 
 ## 9. Error and Empty States
 

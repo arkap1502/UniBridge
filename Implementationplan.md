@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.2 (Draft) |
+| Version | 0.3 (Draft) |
 | Related docs | UniBridge_PRD.md, UniBridge_Techspec.md, UniBridge_Schema.md, UniBridge_Tracker.md, UniBridge_Rules.md, UniBridge_security.md |
 
 > Time estimates assume one to three developers working part time. Adjust them as the team becomes clearer. Progress is recorded in `UniBridge_Tracker.md`.
@@ -47,8 +47,8 @@ Total: about 14 weeks.
 - Add secret scanning to CI.
 
 **Exit criteria**
-- `npm run dev` starts web, API, database, and Redis.
-- CI passes on the main branch.
+- `npm run dev` starts web and the API routes against PostgreSQL. Redis is not used.
+- CI passes on the main branch. **No CI pipeline exists yet.**
 
 ### Phase 1: Accounts and Security Core (Weeks 2 to 3)
 
@@ -58,7 +58,7 @@ Total: about 14 weeks.
 - Platform issues a unique College ID when a college is approved; staff and student IDs are stored per college.
 - Registration forms collect the full details listed in `UniBridge_README.md` (Login and IDs).
 - Login page with Student and College tabs: College ID + member ID + password; generic errors; "Forgot my ID" sent to the registered email.
-- Login and logout with Redis sessions; CSRF tokens.
+- Login and logout with server-side sessions (PostgreSQL, not Redis); CSRF tokens.
 - Password reset; password strength and breached-password check.
 - Role middleware and ownership checks.
 - Internal back-office screen for the platform team to approve colleges.
@@ -101,10 +101,13 @@ Total: about 14 weeks.
 - Analytics: scores by department, year, and student.
 - Courses and videos: pre-signed upload, scan status, signed streaming URLs, progress saving.
 - Student learning pages.
-- Library section for colleges: add, edit, hide books; stock adjustments with reasons; stock log.
-- Library CSV import with preview and commit; formula-injection protection.
-- Library issue by Student ID, return, and reports (out of stock, low stock, overdue, most issued).
-- Student library search with live stock status.
+- Library section for colleges: add, edit, hide books. **Done** (`/library` staff view).
+- Library stock adjustments with reasons and a stock log. **Not built:** the copy count is edited on the book; there is no log table.
+- Library CSV import with preview and commit; formula-injection protection. **Not built.**
+- Library issue by Student ID, return, and reports (out of stock, low stock, overdue, most issued). Issue and return are **done** with row locks; report screens are **not built** (the desk shows the counts).
+- Student library search with live stock status. **Done**, plus self-service borrow, return, holds, purchase requests, digital resources and loan history (added after this plan).
+
+> **Status (13 December 2026):** the college side of Phase 3 is built for the roster, verifications, analytics, video records, staff and library. Gaps: pre-signed video upload, scan job, signed streaming URLs, stock log, CSV import, library reports, announcements, and live data on the student learning screen.
 - Announcements and staff accounts with permissions.
 
 **Security tasks**
@@ -118,12 +121,12 @@ Total: about 14 weeks.
 
 ### Phase 4: Jobs, Matching, and Applying (Weeks 10 to 12)
 
-> **Status (1 December 2026):** the placement-cell slice is implemented on `/college/placements` and the `/api/v1/college/placements` routes: create, edit, close/reopen, search and filters, applicant list, status updates, mark placed, and the college placement overview. The match engine, recompute triggers, student job search, save, apply, withdraw, and "My applications" are still to build. This phase is in progress, not complete.
+> **Status (13 December 2026):** the placement-cell slice is implemented on `/college/placements` and the `/api/v1/college/placements` routes: create, edit, close/reopen, search and filters, applicant list, status updates, mark placed, and the college placement overview. The match engine and the student job API are built too (`src/lib/student/jobs.ts`): ranked list with reasons, search and filters, save, apply, withdraw and "My applications". What remains: store scores for a nightly refresh instead of computing on each read, generate the resume PDF copy, and connect the `/jobs`, `/jobs/[id]` and `/applications` screens, which still show design data. This phase is in progress, not complete.
 
 **Tasks**
 - Placement cell: create, edit, close jobs and internships (employer name, domain, skills, minimum score, graduation year, location, work mode, deadline).
-- Match engine in the worker: score each eligible job per student (domain 30%, skills 25%, performance 20%, progress 15%, eligibility and preferences 10%) and store reasons.
-- Triggers to recompute: after a test, after resume or preference changes, when a job changes, and nightly.
+- Match engine: score each eligible job per student (domain 30%, skills 25%, performance 20%, progress 15%, eligibility and preferences 10%) and store reasons. **Currently computed on read**; moving it into a worker and a stored table is still to do.
+- Triggers to recompute after a test, after resume or preference changes, when a job changes, and nightly. **Not needed yet** because scores are computed fresh on every read; they become necessary with a stored score.
 - "Jobs for you" page: ranked list, match percentage, "Why you match", "improve to qualify" hints.
 - Job search and filters: keyword, domain, type, location, work mode, deadline, minimum match.
 - Save a job.
@@ -161,6 +164,10 @@ Total: about 14 weeks.
 - No open critical or high security issues.
 - Performance targets in `UniBridge_Techspec.md` are met.
 - Restore from backup tested successfully.
+
+### Phase 3A: Meetings (added, not in the original plan)
+
+Built on 13 December 2026: instant WebRTC rooms at `/meet` and `/meet/[code]`, create, join by code, presence polling, WebRTC signalling through the database, and host or staff end. Not built: a TURN relay for strict networks, and recording (deliberately excluded). See `Techspec.md` section 6.6.
 
 ## 4. Dependencies Between Phases
 

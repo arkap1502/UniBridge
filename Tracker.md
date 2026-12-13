@@ -3,13 +3,17 @@
 | | |
 |---|---|
 | Started | 2026-11-24 |
-| Current phase | Phase 4 (in progress) |
+| Current phase | Phase 2/3 (in progress), Phase 4 partly done |
 | Overall status | In development |
-| Last updated | 2026-12-01 |
+| Last updated | 2026-12-13 |
 
 **Legend:** `[ ]` not started, `[~]` in progress, `[x]` done, `[!]` blocked
 
 > Update this file whenever a task changes state. Keep notes short.
+>
+> **How to read this file.** "API" means a server route and service exist and enforce
+> roles. "Screen" means the page shows live data. Some screens still render design-sample
+> data from `src/lib/app-data.ts` and `src/lib/deck-data.ts`; those are marked as mock.
 
 ---
 
@@ -17,19 +21,20 @@
 
 | Phase | Name | Status | Planned | Actual |
 |-------|------|--------|---------|--------|
-| 0 | Setup and foundations | In progress | Week 1 | |
-| 1 | Accounts and security core | In progress | Weeks 2-3 | |
-| 2 | Student features | Not started | Weeks 4-6 | |
-| 3 | College features | Not started | Weeks 7-9 | |
-| 4 | Jobs, matching, and applying | In progress | Weeks 10-12 | Placement cell and college placement overview live; match engine and student apply flow pending |
-| 5 | Notifications, hardening, launch | Not started | Weeks 13-14 | |
+| 0 | Setup and foundations | Done except CI | Week 1 | Single Next.js 15 app, Prisma and PostgreSQL 17 work; no CI pipeline yet |
+| 1 | Accounts and security core | Mostly done | Weeks 2-3 | Register, verify, login, reset, sessions, CSRF, rate limits, audit log live. College approval back-office, student CSV upload and MFA pending |
+| 2 | Student features | API done, screens mock | Weeks 4-6 | Profile, resume, daily test, progress, learn and privacy APIs exist; the pages still show design data |
+| 3 | College features | Mostly done | Weeks 7-9 | Roster, verifications, analytics, videos, staff and library live. Stock log, CSV import and reports pending |
+| 4 | Jobs, matching, and applying | API done, jobs screen mock | Weeks 10-12 | Placement board, student jobs API, apply, withdraw, save and applications API live; the Jobs and Applications pages still show design data |
+| 5 | Notifications, hardening, launch | In progress | Weeks 13-14 | In-app notifications live; email exists for verify, reset and staff invite only |
+| — | Meetings (added after the plan) | Done | Not planned | Instant WebRTC rooms at `/meet` |
 
 ## 2. Task Checklist
 
 ### Phase 0: Setup and Foundations
 - [x] Repository and folder layout (single Next.js app; API routes under `/api/v1`)
 - [~] TypeScript strict mode on; ESLint/Prettier and commit hooks still to add
-- [x] Prisma + PostgreSQL 17 schema and first migration (`prisma/migrations/*_init`); Redis still pending
+- [x] Prisma + PostgreSQL 17 schema and migrations (`prisma/migrations/*`)
 - [ ] Express app: health check, logging, error handler (not used; route handlers instead)
 - [x] Next.js app: base layout, design tokens from `UniBridge_UI_Design.pptx`, auth screens
 - [ ] GitHub Actions: lint, type-check, test, audit
@@ -37,79 +42,87 @@
 - [x] Security headers, CSP with nonce, body size limit, origin allow-list (Next middleware + route helpers)
 
 ### Phase 1: Accounts and Security Core
-- [x] Core tables and migrations (`users`, `colleges`, `college_staff`, `students`, `sessions`, `email_tokens`, `rate_limits`, `audit_logs`)
+- [x] Core tables (`users`, `colleges`, `college_staff`, `students`, `sessions`, `email_tokens`, `rate_limits`, `audit_logs`)
 - [x] Student registration
 - [x] College registration
 - [x] Email verification (hashed single-use token, 30-minute expiry)
 - [x] College ID issued on approval (registration stores no code; approved seed college has one)
 - [x] Registration forms with full details per role
 - [x] Login page: College ID + member ID + password
-- [x] Generic login errors and per-college rate limit
+- [x] Generic login errors; per-IP, per-college and per-account rate limits
 - [x] Login, logout, server-side sessions (hashed token, rotation, idle/absolute timeout)
 - [x] CSRF protection (double-submit + origin check)
 - [x] Password reset
 - [x] Password strength and breached-password check
 - [~] Role checks in session context; middleware ownership checks per module still to add
 - [ ] Internal back-office: approve colleges
-- [~] Student approval flag exists; college approval UI pending
+- [x] Student verification by the college (`/college/verifications`)
 - [ ] Student ID list upload (CSV)
 - [ ] MFA (TOTP) for college accounts
-- [x] Login rate limits and lockout
 - [x] Audit log for sensitive actions
 - [x] Role dashboards (shells)
 - [ ] Access-control tests for all routes so far
 
 ### Phase 2: Student Features
-- [ ] Student profile, domain selection, job preferences
-- [ ] Resume builder: all sections
-- [ ] Resume templates and preview
-- [ ] Resume PDF export
-- [ ] Question bank and question entry
-- [ ] Daily test: generate, answer, score
-- [ ] Progress dashboard
-- [ ] Privacy page (data used for matching)
-- [ ] Student dashboard summary
+- [x] Student profile API (read and update, domain and job preferences)
+- [ ] Student profile page (no `/profile` screen yet)
+- [x] Resume builder API: all sections, one transaction
+- [ ] Resume PDF export (the API stores a resume key only; no PDF is generated)
+- [ ] Resume screen uses live data (still design data)
+- [x] Question bank tables and seed questions
+- [x] Daily test API: pick, answer, score on the server, streak and 30-day average
+- [ ] Daily test screen uses live data (the quiz is local only)
+- [x] Progress API: history, topics, streak
+- [ ] Progress screen uses live data
+- [x] Privacy page (shows what is shared) — toggles are display only
+- [ ] Student dashboard uses live data
+- [x] Student library: search, borrow, hold, return, request a title, resources
+- [ ] Student learn screen uses live data (courses API exists)
 
 ### Phase 3: College Features
-- [ ] Student roster and filters
-- [ ] Analytics by department, year, student
-- [ ] Courses and video records
-- [ ] Pre-signed video upload
+- [x] Student roster and filters (`/college/students`)
+- [x] Student verification queue (`/college/verifications`)
+- [x] Student detail page
+- [x] Analytics by department, year, student (`/college/analytics`)
+- [x] Courses and video records (`/college/videos`)
+- [ ] Pre-signed video upload (a storage key is recorded; no upload yet)
 - [ ] Upload scan job
-- [ ] Signed streaming URLs
-- [ ] Student learning pages and progress saving
-- [ ] Library section: add, edit, hide books
-- [ ] Library: categories
-- [ ] Library: stock adjustments and stock log
-- [ ] Library: CSV import (preview + commit)
-- [ ] Library: issue and return (transactional)
+- [ ] Signed streaming URLs (links only play when a public https key is stored)
+- [x] Student learning pages and progress saving (API only; page is mock)
+- [x] Library section: add, edit, hide books (`/library` staff view)
+- [x] Library: categories
+- [ ] Library: stock adjustments with a reason and stock log
+- [ ] Library: CSV import (there is no import route)
+- [x] Library: issue by Student ID and return (transactional)
+- [x] Library: holds queue, purchase requests, due reminders
+- [x] Library: digital resources (notes, papers, journals)
 - [ ] Library: reports (out of stock, low stock, overdue, most issued)
-- [ ] Library: student search and stock status
+- [x] Library: student search, borrow, return and stock status
 - [ ] Announcements
-- [ ] Staff accounts and permissions
+- [x] Staff accounts and permissions (`/college/staff`)
 
 ### Phase 4: Jobs, Matching, and Applying
 - [x] Placement cell: create, edit, close jobs and internships
-- [ ] Match engine: domain, skills, performance, progress, eligibility
-- [ ] Recompute triggers (after test, resume change, job change, nightly)
-- [ ] "Jobs for you" page with match % and "Why you match"
-- [ ] "Improve to qualify" hints
-- [ ] Job search and filters
-- [ ] Save a job
-- [ ] Apply flow with resume PDF copy
-- [ ] Withdraw an application
-- [ ] "My applications" page with statuses
+- [x] Match engine: domain, skills, performance, progress, eligibility and preferences
+- [~] Match scores are computed when the page or API is called, not stored or pre-computed
+- [~] Scores refresh on every read of the jobs list. Saved-recording to `job_recommendations` is not built
+- [x] Job list, detail, save and apply APIs with eligibility checks
+- [x] Withdraw an application API
+- [x] My applications API
+- [ ] "Jobs for you" screen uses live data (still design data)
+- [ ] "My applications" screen uses live data (still design data)
 - [x] Placement cell applicants page
 - [x] Status updates and mark placed
 - [x] Placement overview for the college
 - [x] Placement board search, open/closed filters, and CSV export
 - [x] Expired-drive handling and live placement counts on `/college`
-- [ ] Test: personal traits are never used in matching
-- [ ] Eligibility and ownership checks on apply, withdraw, status change
+- [x] Test: personal traits are never used in matching (the input type has no such field)
+- [x] Eligibility and ownership checks on apply, withdraw, status change
+- [ ] Application PDF copy saved at apply time (a key is written; no file is generated)
 
 ### Phase 5: Notifications, Hardening, Launch
-- [ ] In-app notifications
-- [ ] Email notifications with retries
+- [x] In-app notifications (application, verification, library, daily test, meeting)
+- [ ] Email notifications for these events with retries
 - [ ] UniBridge_security.md pre-launch checklist complete
 - [ ] OWASP ZAP scan and fixes
 - [ ] Semgrep scan and fixes
@@ -125,33 +138,42 @@
 - [ ] Staging rehearsal
 - [ ] Production deploy
 
+### Meetings (unplanned, shipped)
+- [x] Create a room, join by code, presence and WebRTC signalling (`/meet`, `/meet/[code]`)
+- [x] Host or staff can end a room
+- [x] Per-user rate limits for poll and write
+- [x] Room is scoped to the caller's college
+- [ ] TURN server for strict networks
+- [ ] Room recording (deliberately out of scope)
+
 ## 3. Security Status
 
 Track each protection from `UniBridge_security.md`.
 
 | Area | Status | Notes |
 |------|--------|-------|
-| SQL injection defences | [ ] | |
-| XSS defences and CSP | [ ] | |
-| Command injection / RCE | [ ] | |
-| File inclusion / path traversal | [ ] | |
-| Authentication and MFA | [ ] | |
-| Brute-force / credential stuffing | [ ] | |
-| Session security | [ ] | |
-| Clickjacking | [ ] | |
-| DoS / DDoS | [ ] | |
-| HTTPS / MitM | [ ] | |
-| DNS protections | [ ] | |
-| CSRF | [ ] | |
-| SSRF | [ ] | |
-| XXE | [ ] | |
-| Upload and malware protection | [ ] | |
-| Dependency scanning | [ ] | |
-| Login identifiers (college ID + member ID) | [ ] | |
-| CSV import protections | [ ] | |
-| Access control (IDOR) tests | [ ] | |
-| Matching fairness (no personal traits) | [ ] | |
-| Backups and recovery | [ ] | |
+| SQL injection defences | [x] | Prisma; three raw queries use tagged templates with parameters |
+| XSS defences and CSP | [x] | React escaping, CSP with nonce, no `dangerouslySetInnerHTML` |
+| Command injection / RCE | [x] | No shell, no `eval`, no dynamic import |
+| File inclusion / path traversal | [x] | No user-controlled paths; storage keys are generated or checked |
+| Authentication and MFA | [~] | Password auth done; MFA not built |
+| Brute-force / credential stuffing | [~] | Rate limits and lockout done; CAPTCHA not built |
+| Session security | [x] | Hashed token in PostgreSQL, HttpOnly, rotation, timeouts |
+| Clickjacking | [x] | `frame-ancestors 'none'`, `X-Frame-Options: DENY` |
+| DoS / DDoS | [~] | Per-route limits and body cap done; edge protection pending |
+| HTTPS / MitM | [~] | HSTS header in production; hosting not configured |
+| DNS protections | [ ] | Pending hosting |
+| CSRF | [x] | Double-submit token plus origin check on writes |
+| SSRF | [x] | No server-side fetch of user URLs; `info_url` shown as a link only |
+| XXE | [x] | No XML parsing |
+| Upload and malware protection | [ ] | No real upload yet; no scanner |
+| Dependency scanning | [ ] | No CI or audit job yet |
+| Login identifiers (college ID + member ID) | [x] | College resolved first, user found inside it |
+| CSV import protections | [ ] | Import not built |
+| Access control (IDOR) tests | [~] | Scoping is in every query; no automated tests |
+| Matching fairness (no personal traits) | [x] | Input type has no personal fields |
+| Backups and recovery | [ ] | Pending hosting |
+| Meetings (WebRTC signalling) | [x] | College-scoped rooms, per-user limits, no media on the server |
 
 ## 4. Decisions Log
 
@@ -160,18 +182,19 @@ Track each protection from `UniBridge_security.md`.
 | | Project name: UniBridge | Chosen by the project owner |
 | | Scope narrowed to students and colleges; employer accounts and background checks moved to later | Focus on matching students with jobs and applying |
 | | Jobs are posted by college placement cells; external feeds later | No employer logins in the first release |
-| | Server-side sessions in Redis instead of JWT | Easy to revoke; fewer token risks |
+| | Server-side sessions in PostgreSQL instead of Redis | No extra service to run; sessions are revocable. Redis is still the plan for queues |
 | | PostgreSQL + Prisma | Strong relations; parameterised queries |
-| | Match scores computed in a worker and stored | Fast "Jobs for you" page |
+| | Match scores computed on request | Avoids a worker and a queue in the first build; scores are fast enough on 60 drives. Storing them in `job_recommendations` is still the target |
 | | PDF generated with a library, not a headless browser | Avoids SSRF and heavy infrastructure |
 | 2026-11-24 | Temporary `DEV_AUTH_BYPASS` switch opens `/dashboard` without a session while dashboard screens are designed | Auth screens stay built and untouched; the flag is ignored when `NODE_ENV=production` and is disabled by removing it from `.env`. Currently set to `false`, so the login guard is active |
-| 2026-11-26 | Dev server runs on Turbopack (`npm run dev`; webpack kept as `npm run dev:webpack`) and `next.config.ts` pins `outputFileTracingRoot` / `turbopack.root` to the project folder | A stray `package-lock.json` in the home folder made Next.js watch and trace the whole OneDrive-synced user profile, so every request recompiled. Startup dropped from 15.6s to 3.3s and warm page loads from repeated recompiles to ~0.4s |
-| 2026-11-25 | Development-only demo accounts (`COL-DEMO26`, student `DEMO2026`, staff `DEMO-STAFF`, shared password `Demo#Bridge26`) created on demand by `src/lib/demo.ts`, with Demo student / Demo college buttons on `/login` that fill the form before Sign in | Lets the student and college journeys be shown without registering an account; the accounts are verified and approved up front, and `env.demoAccounts` is false in production so nothing is created or shown there |
-| 2026-11-25 | Dashboard screens reproduced from `UniBridge_UI_Design.pptx` slides 3–8: ink sidebar shell plus `/dashboard`, `/jobs`, `/jobs/sw-developer-intern`, `/applications`, `/college` and `/library`, using the deck's own copy and samples from `src/lib/deck-data.ts` with inline SVG charts | The deck is the design source of truth, so the 960×540pt grid, colours and text are copied instead of reinterpreted. Nav entries the deck shows without a designed screen stay non-interactive until those screens exist |
-| 2026-11-25 | College screens are staff-only: `COLLEGE_ROLES` (`COLLEGE_ADMIN`, `FACULTY`, `PLACEMENT`, `LIBRARIAN`) live in `src/lib/viewer.ts`, and `/college` redirects any other signed-in role to `/dashboard` | Students could open `/college` by typing the URL even though it is not in their navigation; now the role is checked server-side before the page renders |
-
-| 2026-11-24 | Password rules relaxed in development only: 8-character minimum, any two character classes, no breached-list lookup and no name/ID reuse check | Test accounts are quick to create locally; `NODE_ENV=production` keeps the full policy (10 characters, 3 classes, breached-password check). Remove the `PASSWORD_RULES.relaxed` branches in `src/lib/validation/auth.ts` and `src/lib/auth/password.ts` before launch |
-| 2026-12-01 | `/college/placements` is now a live placement workspace: the board reads `Opportunity` and `Application` through `getPlacementBoard`, supports search and open/closed filters, publishes drives, closes and reopens them, opens an applicant drawer and moves each application through `APPLIED → SHORTLISTED → INTERVIEW → OFFERED → REJECTED → JOINED`, with "Mark placed" recording `JOINED` | Replaces the static deck mock. Expired deadlines are shown as `Expired` and excluded from the open-drive count; `/college` reuses the same board for the placement cards and counts. The existing `applicationStatusSchema` and `requireCollegeSession("write", PLACEMENT_ROLES)` guard every write |
+| 2026-11-25 | Development-only demo accounts (`COL-DEMO26`, student `DEMO2026`, staff `DEMO-STAFF`, shared password `Demo#Bridge26`) created on demand by `src/lib/demo.ts`, with Demo student / Demo college buttons on `/login` | Lets both journeys be shown without registering; `env.demoAccounts` is false in production |
+| 2026-11-25 | College screens are staff-only: `COLLEGE_ROLES` live in `src/lib/viewer.ts`, and `/college` redirects any other signed-in role to `/dashboard` | The role is checked server-side before the page renders |
+| 2026-11-26 | Dev server runs on Turbopack and `next.config.ts` pins `outputFileTracingRoot` / `turbopack.root` | A stray lock file in the home folder made Next.js watch the whole OneDrive profile |
+| 2026-12-01 | `/college/placements` is a live placement workspace | Replaces the static deck mock |
+| 2026-12-02 | Student library is self-service: borrow, hold, return and request from `/library`, with a desk view for staff | Removes the librarian-only bottleneck and keeps stock correct with row locks |
+| 2026-12-03 | Digital library resources are stored as private storage keys and shown only when a public `https` link is stored | No file serving is built yet, so a private key must not leak into a link |
+| 2026-12-04 | Meetings use WebRTC peer-to-peer with database-backed signalling polling, not a WebSocket server | Works on one Next.js process with no media server. Media never touches the server |
+| 2026-12-05 | Rate limits are fixed-window counters in PostgreSQL with one atomic upsert | No Redis yet, and concurrent requests cannot lose a count |
 
 ## 5. Open Questions
 
@@ -182,15 +205,21 @@ Track each protection from `UniBridge_security.md`.
 | 3 | Which external job feeds, if any, are allowed? | | Open |
 | 4 | Which regions and laws apply (data protection, student data)? | | Open |
 | 5 | Hosting provider and budget | | Open |
+| 6 | Do we keep meetings, or move them to the planned "live classes" release? | | Open |
+| 7 | Should match scores be stored, or stay computed on request? | | Open |
 
 ## 6. Bugs and Issues
 
 | ID | Description | Severity | Status | Fix |
 |----|-------------|----------|--------|-----|
-| | | | | |
+| B1 | Student pages (dashboard, resume, daily test, progress, learn, jobs, applications, privacy toggles, college staff list) render design-sample data, so the API work is not visible in the browser | High | Open | Wire each page to its `src/lib/**` function |
+| B2 | Privacy toggles are static and do not save | Medium | Open | Connect `/api/v1/student/privacy` |
 
 ## 7. Weekly Log
 
 | Week | What was done | Blockers | Next |
 |------|---------------|----------|------|
-| 1 | | | |
+| 1 | Auth screens, database, sessions, CSRF, rate limits, audit log | | Student features |
+| 2 | Student APIs, college roster, analytics, videos, staff | | Library |
+| 3 | Library (books, holds, requests, resources, loans), placements | | Jobs screen |
+| 4 | Student jobs API, apply and withdraw, meetings | Design data still on many screens | Wire the student screens to the APIs |

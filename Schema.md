@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Version | 0.2 (Draft) |
-| Database | PostgreSQL 16 |
+| Version | 0.3 (Draft) |
+| Database | PostgreSQL 17 (in use) |
 | Related docs | UniBridge_Techspec.md, UniBridge_PRD.md, UniBridge_security.md |
 
 ---
@@ -16,6 +16,15 @@
 - Money is not stored (no payments in MVP).
 - Every query touching student, resume, or application data must be scoped by owner or college (see `UniBridge_security.md`).
 - Enums are real PostgreSQL enum types.
+
+> **Current build (13 December 2026).** `prisma/schema.prisma` is the source of truth. The applied migrations are `init`, `student_backend`, `library_self_service`, `hot_path_indexes` and `meetings`. Where this document and Prisma disagree, Prisma wins and this document records the difference. The main differences so far:
+>
+> - There are no `departments` or `domains` tables. `students.department` and `students.domain` are plain text. `questions.domain`, `topics.domain` and `opportunities.domain` are text too.
+> - Most enum-like columns are text (`users.role`, `users.status`, `colleges.status`, `books` status is derived, `opportunities.type`, `applications.status`, `book_reservations.status`, `book_requests.status`). The API limits the values with Zod.
+> - `sessions` and `rate_limits` are PostgreSQL tables, not Redis keys.
+> - `book_stock_log`, `job_recommendations`, `announcements` and `student_roster` are **not created**.
+> - Extra tables that the original plan did not have: `book_reservations`, `book_requests`, `library_resources`, `student_privacy`, `meetings`, `meeting_participants`, `meeting_signals`.
+> - `books` gained `subject` and `semester`; `colleges.code` is nullable until approval.
 
 ## 2. Entity Relationship Overview
 
@@ -416,7 +425,7 @@ CREATE TABLE applications (
 );
 ```
 
-**Current Prisma mapping (1 December 2026).** The `Opportunity` and `Application` models in `prisma/schema.prisma` implement this section with a few deliberate differences from the target SQL above:
+**Current Prisma mapping (13 December 2026).** The `Opportunity` and `Application` models in `prisma/schema.prisma` implement this section with a few deliberate differences from the target SQL above:
 
 - `opportunities.domain` is a nullable `text` column, not a `domain_id` foreign key; the placement board searches it directly.
 - `type`, `work_mode`, and `applications.status` are `String` columns in the current migration rather than PostgreSQL enum types. The API constrains them with Zod (`JOB`/`INTERNSHIP`, `ONSITE`/`REMOTE`/`HYBRID`, and the six writable application statuses).
@@ -424,7 +433,127 @@ CREATE TABLE applications (
 - `search_doc` and the `job_recommendations` table are not created yet; the placement screens do not depend on them. `match_score_at_apply` is already stored on each application, which is what the applicant drawer displays.
 - The implemented indexes are `opportunities (college_id, is_open, domain, apply_by)` and `applications (student_id)`, `(opportunity_id, status)`, plus the unique `(opportunity_id, student_id)`.
 
-**Match score (0 to 100):** domain 30 + skills 25 + performance 20 + progress 15 + eligibility and preferences 10. Only learning and profile fields are inputs; personal traits are never read.
+**Match score (0 to 100):** domain 30 + skills 25 + performance 20 + progress 15 + eligibility and preferences 10. Only learning and profile fields are inputs; personal traits are never read. The score is computed by `scoreOpportunity` in `src/lib/student/jobs.ts` when the list is read; `job_recommendations` does not exist yet, and `applications.match_score_at_apply` stores the score at the moment of applying.
+
+### 4.7 Library Self-Service, Privacy and Meetings (current tables)
+
+These exist in `prisma/schema.prisma` and are missing from the sections above.
+
+```sql
+-- A student's hold on a title with no free copy.
+-- PENDING -> READY (desk has a copy) -> FULFILLED, or CANCELLED.
+CREATE TABLE book_reservations (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  book_id    uuid NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  student_id uuid NOT NULL REFERENCES students(user_id) ON DELETE CASCADE,
+  status     text NOT NULL DEFAULT 'PENDING',
+  note       text,
+  ready_at   timestamptz,
+  closed_at  timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- A student asking the library to buy a title it does not stock.
+CREATE TABLE book_requests (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  college_id uuid NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+  student_id uuid NOT NULL REFERENCES students(user_id) ON DELETE CASCADE,
+  title      text NOT NULL,
+  author     text,
+  subject    text,
+  semester   int,
+  note       text,
+  status     text NOT NULL DEFAULT 'PENDING',   -- PENDING / APPROVED / REJECTED
+  decided_by uuid REFERENCES users(id),
+  decided_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Digital library. storage_key is private and served only through a signed URL;
+-- the UI shows a link only when the key is already a public https URL.
+CREATE TABLE library_resources (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  college_id  uuid NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+  title       text NOT NULL,
+  description text,
+  type        text NOT NULL DEFAULT 'NOTES',     -- NOTES / PAPER / JOURNAL
+  subject     text,
+  semester    int,
+  department  text,
+  storage_key text NOT NULL,
+  mime_type   text NOT NULL DEFAULT 'application/pdf',
+  size_bytes  int,
+  downloads   int NOT NULL DEFAULT 0,
+  uploaded_by uuid REFERENCES users(id),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  deleted_at  timestamptz
+);
+
+-- One row per student; the Privacy page reads it.
+CREATE TABLE student_privacy (
+  student_id                uuid PRIMARY KEY REFERENCES students(user_id) ON DELETE CASCADE,
+  share_resume_with_employers boolean NOT NULL DEFAULT true,
+  show_on_leaderboard       boolean NOT NULL DEFAULT true,
+  allow_mentor_history      boolean NOT NULL DEFAULT false,
+  updated_at                timestamptz NOT NULL DEFAULT now()
+);
+
+-- Sessions and rate limits live here, not in Redis.
+CREATE TABLE sessions (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash   text UNIQUE NOT NULL,
+  ip           text,
+  user_agent   text,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  expires_at   timestamptz NOT NULL
+);
+
+CREATE TABLE rate_limits (
+  key          text PRIMARY KEY,
+  window_start timestamptz NOT NULL,
+  count        int NOT NULL,
+  updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
+-- Meetings: room metadata, presence, and the signalling mailbox.
+CREATE TABLE meetings (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  college_id uuid NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+  code       text UNIQUE NOT NULL,             -- abc-defg-hij
+  title      text NOT NULL,
+  host_id    uuid NOT NULL REFERENCES users(id),
+  host_name  text NOT NULL,
+  started_at timestamptz,
+  ended_at   timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE meeting_participants (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  meeting_id   uuid NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  display_name text NOT NULL,
+  role         text NOT NULL DEFAULT 'GUEST',  -- HOST / GUEST
+  joined_at    timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  left_at      timestamptz,
+  UNIQUE (meeting_id, user_id)
+);
+
+-- Pruned after two minutes; no media ever reaches the database.
+CREATE TABLE meeting_signals (
+  seq        bigserial PRIMARY KEY,
+  meeting_id uuid NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+  from_id    uuid NOT NULL REFERENCES users(id),
+  to_id      uuid NOT NULL REFERENCES users(id),
+  kind       text NOT NULL,
+  payload    jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+```
 
 ### 4.8 Platform
 
@@ -464,9 +593,9 @@ CREATE TABLE audit_logs (
 -- Audit logs are append-only: the app database user has INSERT but not UPDATE or DELETE.
 ```
 
-Sessions live in Redis (not in PostgreSQL), keyed by a random session ID.
+Sessions were planned in Redis, keyed by a random session ID.
 
-> **Current build (1 December 2026).** Sessions are stored in the PostgreSQL `sessions` table, keyed by a SHA-256 hash of the cookie token; only the hash is stored. Redis and the shared queue are planned but not yet wired in. Placement-specific routes are documented in `docs/placements.md`.
+> **Current build (13 December 2026).** Sessions and rate limits are stored in PostgreSQL. `sessions` is keyed by a SHA-256 hash of the cookie token; only the hash is stored. Redis and the shared queue are planned but not yet wired in. Placement-specific routes are documented in `docs/placements.md`.
 
 ## 5. Indexes
 
@@ -484,7 +613,14 @@ Sessions live in Redis (not in PostgreSQL), keyed by a random session ID.
 | saved_jobs | `(student_id, created_at DESC)` | Saved jobs |
 | applications | `(student_id)`, `(opportunity_id, status)` | Tracking and applicants |
 | notifications | `(user_id, read_at)` | Unread badge |
-| audit_logs | `(entity_type, entity_id)`, `(actor_id, created_at)` | Investigations |
+| audit_logs | `(action, created_at)` | Investigations (current table has `action`, `outcome`, `target`, `actor_id`) |
+| sessions | `(user_id)`, unique `token_hash` | Session lookup and "log out everywhere" |
+| book_reservations | `(book_id, status)`, `(student_id, status)` | Holds queue |
+| book_requests | `(college_id, status, created_at)`, `(student_id, created_at)` | Purchase request queue |
+| library_resources | `(college_id, type, subject, semester)` | Resource search |
+| meetings | `(college_id, created_at)`, unique `code` | Room list |
+| meeting_participants | `(meeting_id, last_seen_at)` | Presence |
+| meeting_signals | `(meeting_id, to_id, seq)`, `(meeting_id, created_at)` | Signalling poll and prune |
 
 ## 6. Access Rules Tied to the Schema
 
@@ -500,9 +636,14 @@ Sessions live in Redis (not in PostgreSQL), keyed by a random session ID.
 | Books | Same college | Library search is limited to the student's own college; only librarian and college admin can change books or stock |
 | Login lookup | Server only | College found by `colleges.code`, then user by Student ID or Staff ID inside that college |
 | Audit logs | Platform admin | Read-only |
+| Holds and book requests | Student who placed them; library staff of the same college | `book.college_id` or `book_requests.college_id` matches |
+| Library resources | Students and staff of the owning college | Private key never sent to the browser |
+| Meeting rooms and signals | Signed-in users of the same college | Room is found by code inside the caller's college; signals are addressed to one participant |
 
 ## 7. Seed Data
 
 - Domains: IT, Medical, Teaching, Commerce, Engineering, Arts, Law, Management.
 - A platform admin account created by a one-time setup script (password set at setup, never committed).
 - Sample questions for two domains, for testing.
+- A demo college (`COL-DEMO26`), a demo student and a demo staff account, created in development only (`src/lib/demo.ts`, `src/lib/student/seed.ts`).
+- Seed books, courses, videos, drives and applications so the desk screens are not empty.

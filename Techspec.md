@@ -2,12 +2,16 @@
 
 | | |
 |---|---|
-| Version | 0.2 (Draft) |
+| Version | 0.3 (Draft) |
 | Related docs | UniBridge_PRD.md, UniBridge_Schema.md, UniBridge_AppFlow.md, UniBridge_security.md, UniBridge_Rules.md |
 
 > The stack below is a recommended default. Swapping a piece (for example Express for Flask or Django) is fine as long as the rules in `UniBridge_security.md` and `UniBridge_Rules.md` are still met.
 
-> **Current build (1 December 2026).** The repository is a single Next.js 15 app using the App Router. Server code and the versioned API live in `src/app/api/v1/**/route.ts` and `src/lib/**`, not in a separate Express service or the `apps/*` monorepo layout drawn below. That layout remains the long-term target if the API is split out; the security and validation rules are unchanged. The placement endpoints are documented in `docs/placements.md`.
+> **Current build (13 December 2026).** The repository is a single Next.js 15 app using the App Router. Server code and the versioned API live in `src/app/api/v1/**/route.ts` and `src/lib/**`, not in a separate Express service or the `apps/*` monorepo layout drawn below. That layout remains the long-term target if the API is split out; the security and validation rules are unchanged. The placement endpoints are documented in `docs/placements.md`.
+>
+> **Live screens:** `/college` (`/college/students`, `/college/students/[id]`, `/college/verifications`, `/college/analytics`, `/college/videos`, `/college/placements`, `/college/staff`), `/library` and `/library/resources`, `/meet` and `/meet/[code]`.
+>
+> **Screens that still show design data:** `/dashboard`, `/resume`, `/daily-test`, `/progress`, `/learn`, `/jobs`, `/jobs/[id]` and `/applications`. The privacy switches on `/privacy` are display only. The APIs behind these screens exist and are listed in section 5.
 
 ---
 
@@ -41,13 +45,14 @@ flowchart LR
 | Backend | Node.js, Express, TypeScript | REST API, versioned under `/api/v1` |
 | Validation | Zod | Every request body, query, and param is validated |
 | ORM | Prisma | Parameterised queries by default |
-| Database | PostgreSQL 16 | Full-text search for resumes and books |
-| Cache / queue | Redis | Sessions, rate limiting, job queue (BullMQ) |
+| Database | PostgreSQL 17 | Sessions, rate limits, all data. Full-text search planned |
+| Cache / queue | Redis (planned) | Not in use. Sessions and rate limits are PostgreSQL tables; no job queue yet |
 | Password hashing | Argon2id | |
 | File storage | S3-compatible bucket (AWS S3 / Cloudflare R2) | Private bucket, signed URLs |
 | Video delivery | Signed URLs; optional managed video service (Mux / Cloudinary) for transcoding | |
-| Email | Transactional email provider (SES, Resend, or similar) | |
-| PDF generation | `pdf-lib` or `pdfkit` | No headless browser, to avoid SSRF risk |
+| Email | Resend API or any SMTP server; console in development | `src/lib/mailer.ts` |
+| PDF generation | `pdf-lib` or `pdfkit` | Not built yet. No headless browser, to avoid SSRF risk |
+| Video calls | WebRTC (browser), TURN planned | Signalling through PostgreSQL polling; no media server |
 | Hosting | Frontend on Vercel; API and worker on Render, Railway, or AWS | |
 | Edge | Cloudflare (DNS, CDN, WAF, DDoS protection) | |
 | CI/CD | GitHub Actions | Lint, test, audit, deploy |
@@ -86,7 +91,7 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 - **RBAC:** roles are `STUDENT`, `COLLEGE_ADMIN`, `FACULTY`, `PLACEMENT`, `LIBRARIAN`, and the internal `PLATFORM_ADMIN` (platform team). A middleware checks the role, and the service layer checks ownership (for example, a faculty member can only see students of their own college).
 - **Approval states:** colleges start as `PENDING` and cannot use the platform until the platform team approves them; students stay unapproved until their college confirms them.
 
-> **Current build (1 December 2026).** Sessions are opaque tokens stored hashed in PostgreSQL (`sessions`), not Redis. Password hashing uses Argon2id, CSRF uses a double-submit token plus an origin check, and every `/api/v1/college/*` route passes through `requireCollegeSession` with a role list and a per-staff rate limit. The Redis-backed session store and shared queue are still planned.
+> **Current build (13 December 2026).** Sessions are opaque tokens stored hashed in PostgreSQL (`sessions`), not Redis. Password hashing uses Argon2id; CSRF uses a double-submit token plus an origin check. Every `/api/v1/college/*` route passes through `requireCollegeSession` with a role list and a per-staff rate limit; `/api/v1/meetings/*` uses `requireMeetingSession`; `/api/v1/student/*` uses the student guard. Role lists: `PLACEMENT_ROLES` (`COLLEGE_ADMIN`, `PLACEMENT`), `LIBRARY_ROLES` (`COLLEGE_ADMIN`, `LIBRARIAN`), `ACADEMIC_ROLES` (`COLLEGE_ADMIN`, `FACULTY`, `PLACEMENT`), `ADMIN_ROLES` (`COLLEGE_ADMIN`). MFA is not built, so every account uses a password only. The Redis-backed session store and shared queue are still planned.
 
 ## 5. API Design
 
@@ -139,9 +144,38 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 | Placement | `GET /college/placements/:id/applicants` | Any college staff | Applicants with score and match % |
 | Placement | `PATCH /college/applications/:id` | Placement officer, college admin | Update status or mark placed; student is notified |
 | Back-office | `GET /backoffice/colleges/pending`, `POST /backoffice/colleges/:id/approve` | Platform team | Approve colleges (internal) |
-| College | `GET /college/students`, `PATCH /college/students/:id` | College admin | Approve or remove students |
+| College | `GET /college/students`, `GET/PATCH /college/students/:id` | Academic roles | Roster, or approve one student |
+| College | `GET /college/verifications`, `PATCH /college/verifications/:id` | Academic roles | Verification queue and decision |
 | College | `GET /college/analytics` | College | Progress reports |
-| Notifications | `GET /notifications`, `PATCH /notifications/:id/read` | Any | In-app notices |
+| College | `GET /college/overview` | College | Placements, students and library counts |
+| Staff | `GET /college/staff`, `POST /college/staff`, `PATCH /college/staff/:id` | College admin | Staff list and invites |
+| Videos | `GET/POST /college/videos`, `PATCH/DELETE /college/videos/:id` | Academic roles | Course video records |
+| Student | `GET /student/profile`, `PATCH /student/profile` | Student | Own profile and job preferences |
+| Student | `GET/PUT /student/resume` | Student | Resume data |
+| Student | `GET /student/daily-test`, `POST /student/daily-test`, `GET /student/daily-test/history` | Student | Today's test, submit, history |
+| Student | `GET /student/progress` | Student | Scores, streak, topics |
+| Student | `GET /student/courses`, `GET /student/courses/:id` | Student | Courses of the student's college |
+| Student | `PATCH /student/videos/:id/progress` | Student | Save watch position |
+| Student | `GET /student/jobs`, `GET /student/jobs/:id`, `POST /student/jobs/:id/save`, `POST /student/jobs/:id/apply` | Student | Ranked jobs, save, apply |
+| Student | `GET /student/applications`, `POST /student/applications/:id/withdraw` | Student | My applications, withdraw |
+| Student | `GET /student/books`, `POST /student/books/:id/borrow`, `POST /student/books/:id/return`, `POST /student/books/:id/reserve` | Student | Catalogue, borrow, return, hold |
+| Student | `GET/POST /student/library/requests` | Student | Purchase requests |
+| Student | `GET /student/library/loans`, `DELETE /student/library/reservations/:id` | Student | Loan history, cancel a hold |
+| Student | `GET /student/resources` | Student | Digital resources |
+| Student | `GET /student/notifications` | Student | In-app notices |
+| Student | `GET /student/privacy`, `PATCH /student/privacy`, `DELETE /student/privacy/sessions/:id` | Student | Sharing choices and active sessions |
+| Library | `GET/POST /college/library/books`, `GET/PATCH/DELETE /college/library/books/:id` | Librarian, college admin | Catalogue and stock |
+| Library | `POST /college/library/books/:id/issue`, `POST /college/library/issues/:id/return` | Librarian, college admin | Issue by Student ID, return |
+| Library | `GET /college/library/reservations`, `PATCH /college/library/reservations/:id` | Librarian, college admin | Holds queue, mark ready, fulfil or cancel |
+| Library | `GET /college/library/requests`, `PATCH /college/library/requests/:id` | Librarian, college admin | Purchase requests, approve or reject |
+| Library | `GET/POST /college/library/resources`, `PATCH/DELETE /college/library/resources/:id` | Librarian, college admin | Digital resources |
+| Library | `POST /college/library/reminders` | Librarian, college admin | Send due and overdue reminders |
+| Meetings | `GET/POST /meetings`, `GET /meetings/[code]` | Signed-in user at an approved college | Room list, create, room metadata |
+| Meetings | `POST /meetings/[code]/join`, `POST /meetings/[code]/leave`, `POST /meetings/[code]/end` | Same | Join, leave, end |
+| Meetings | `GET /meetings/[code]/session`, `GET/POST /meetings/[code]/signals` | Same | Presence poll and WebRTC signals |
+| Notifications | `GET /student/notifications` | Student | In-app notices |
+
+> **Endpoint reality check (13 December 2026).** The table starts as the original plan and ends with the paths that exist in `src/app/api/v1`. The real paths are grouped by the caller (`/student/*`, `/college/*`, `/meetings/*`, `/auth/*`), not by resource. Where a plan row has no matching row in the current block, the endpoint does not exist. Missing: `/resumes/me/pdf`, `/tests/*`, `/backoffice/*`, `/college/student-ids/import`, any notification route outside `/student/*`, any library CSV import route and any library report route.
 
 > **Implemented route grouping (1 December 2026).** The first build versioned everything under `/api/v1`, so the placement endpoints live under `/college/*` rather than the `/placement/*` grouping in the original plan. College ownership always comes from the staff session, not from the URL. See `docs/placements.md` for the request and response shapes.
 
@@ -149,7 +183,7 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 
 ### 6.1 Smart Job Matching
 - Jobs are posted by the college placement cell with domain, required skills, minimum score, graduation year, location, work mode, and deadline.
-- A worker computes a **match score (0 to 100)** for each eligible student and job and stores it with the reasons in `job_recommendations`, so the "Jobs for you" page opens fast.
+- The plan is for a worker to compute a **match score (0 to 100)** for each eligible student and job and store it with the reasons in `job_recommendations`, so the "Jobs for you" page opens fast. **Current build:** `scoreOpportunity` in `src/lib/student/jobs.ts` computes the score when the list is read (up to 60 drives), and no score is stored. The reasons are returned with each job. This is fast enough for now; the worker and table are still the target because `job_recommendations` does not exist.
 - **Components:** domain fit 30%; skills fit 25% (resume skills against required skills); performance 20% (average of the last 30 days of daily test scores against the job's minimum score); progress 15% (streak, tests per week, course completion); eligibility and preferences 10% (graduation year, location, work mode).
 - **Not eligible:** wrong graduation year, closed job, or passed deadline. A job that needs a higher score is shown as "Not eligible yet" with the gap and the student's weak topic.
 - **Recompute when:** a daily test is submitted, the resume or preferences change, a job is created or edited, and nightly. Triggers go through the Redis queue and are de-duplicated per student.
@@ -158,6 +192,9 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 - **Search:** PostgreSQL full-text search on title and description, with filters for domain, type, location, work mode, and deadline. Results are ordered by match score unless the student picks another sort.
 
 ### 6.2 Video Upload and Streaming
+
+> **Current build (13 December 2026).** Only the record step exists. `POST /api/v1/college/videos` creates the course if needed and stores a generated storage key; there is no pre-signed upload, no scanner and no streaming URL. A video is watchable only when its stored key is already a public `https` URL. The steps below are the target.
+
 1. Faculty asks for an upload URL; the API checks role and college, then returns a pre-signed URL limited to one file, allowed type (`video/mp4`, `video/webm`), and a maximum size.
 2. The browser uploads straight to the private bucket.
 3. The API records the video; the worker checks the file and (optionally) transcodes it.
@@ -170,9 +207,11 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 - Progress is stored per attempt and per topic, which feeds the dashboard and the college analytics.
 
 ### 6.4 Library
-- Books have total copies and available copies. Issue and return change `available_copies` inside a database transaction so the count never goes below zero.
+- Books have total copies and available copies. Issue and return change `available_copies` inside a database transaction with `SELECT ... FOR UPDATE`, so the count never goes below zero.
+- **Current build:** students borrow and return from `/library` (4-book limit, 14-day loan, borrowing blocked while a book is overdue), hold a title when all copies are out, ask the library to buy a title, and see their loan history at `/library/loans`. Library staff use the same page for inventory, the holds queue, purchase requests, adding a title and sending due reminders. `src/lib/college/library-desk.ts` and `src/lib/student/library.ts` hold the rules.
+- **Not built:** the stock change log (`book_stock_log`), a change-copies-with-reason step, CSV import, and the report screens. Copy count is changed by editing the book; available copies move with the total.
 - Status shown to students: `IN_STOCK` when available copies > 0, otherwise `OUT_OF_STOCK`.
-- **College update screen:** the Library section lets the librarian add, edit, hide, adjust stock, import, issue, and return. Every change writes a row to `book_stock_log` (who, when, how many, reason) in the same transaction.
+- **College update screen (target):** the Library section lets the librarian add, edit, hide, adjust stock, import, issue, and return. Every change writes a row to `book_stock_log` (who, when, how many, reason) in the same transaction. **In the current build** the librarian can add, edit, hide, change the copy count, issue by Student ID and send reminders; there is no stock log and no import.
 - **CSV import (two steps):** (1) *preview*: the file is parsed on the server (CSV only, maximum 2 MB and 2,000 rows), every row is validated, and the user sees which rows are valid and which have errors; nothing is saved. (2) *commit*: only valid rows are saved, in one transaction. Cells starting with `=`, `+`, `-`, or `@` are neutralised so they cannot run as spreadsheet formulas when exported later.
 - **Stock adjustments** cannot make `available_copies` negative or greater than `total_copies`; lost or damaged copies reduce `total_copies` and are recorded with a reason.
 - **Issue by Student ID:** the librarian types the Student ID; the API looks it up **inside the librarian's own college only**.
@@ -185,15 +224,36 @@ Each module in `modules/` has: `routes.ts`, `controller.ts`, `service.ts`, `sche
 5. The placement officer updates the status (Shortlisted, Interview, Offered, Joined, Rejected); the student is notified. The student can withdraw before an offer.
 6. Every apply, withdraw, and status change is written to the audit log.
 
-**Current implementation (1 December 2026).** The placement side of this flow is live. `/college/placements` renders a server-side board from `getPlacementBoard`, which reads `Opportunity` and `Application` rows for the signed-in staff member's college. The board supports `q` search over title, employer, and domain, plus `OPEN` and `CLOSED` filters where a drive counts as open only while `isOpen` is true and its `applyBy` date has not passed. Publishing, closing, reopening, and status changes call the `/api/v1/college/*` endpoints listed above; every write requires a CSRF token and one of the `PLACEMENT` or `COLLEGE_ADMIN` roles. Marking a student placed sets the application to `JOINED`, writes an in-app notification, and records `college.application.status_changed` in the audit log. A withdrawn application cannot be moved by staff (409 `APPLICATION_WITHDRAWN`). The student-facing job list, apply flow, and match engine are separate work that the placement screens will read from.
+**Current implementation (13 December 2026).** Apply and withdraw exist in `src/lib/student/jobs.ts`: the student's college is checked, the drive must be open and unexpired, the match must be eligible, a resume must exist, and a database unique key stops a second application. A failed duplicate returns 409 `ALREADY_APPLIED`. A rate limit allows 10 applies per student per hour. No PDF is generated and the stored key is a placeholder.
 
-### 6.6 Notifications
-- Events (approval, new matched job, application update) create a notification row and queue an email.
-- Email sending runs in the worker with retries.
+The placement side of this flow is live. `/college/placements` renders a server-side board from `getPlacementBoard`, which reads `Opportunity` and `Application` rows for the signed-in staff member's college. The board supports `q` search over title, employer, and domain, plus `OPEN` and `CLOSED` filters where a drive counts as open only while `isOpen` is true and its `applyBy` date has not passed. Publishing, closing, reopening, and status changes call the `/api/v1/college/*` endpoints listed above; every write requires a CSRF token and one of the `PLACEMENT` or `COLLEGE_ADMIN` roles. Marking a student placed sets the application to `JOINED`, writes an in-app notification, and records `college.application.status_changed` in the audit log. A withdrawn application cannot be moved by staff (409 `APPLICATION_WITHDRAWN`). The student-facing job list, apply flow, and match engine are separate work that the placement screens will read from.
+
+### 6.6 Meetings (current build)
+
+```
+Browser A ──poll signals──▶ PostgreSQL (meeting_signals) ◀──post offer/answer/ICE── Browser B
+   │                                                                                 │
+   └──────────────────── WebRTC media, peer to peer, never through the server ───────┘
+```
+
+- `POST /api/v1/meetings` creates a room with a readable code (`abc-defg-hij`) inside the caller's college.
+- `POST /meetings/[code]/join` adds or wakes the participant, refuses at 20 present people, and marks the room live.
+- `GET /meetings/[code]/session` is the heartbeat and presence poll; a participant counts as present for 25 seconds after the last poll.
+- `GET /meetings/[code]/signals?since=` returns offers, answers and ICE candidates addressed to the caller. `POST` queues one for another participant in the same room.
+- Rows older than two minutes are deleted at random on a poll. A room has no recording.
+- The host or any staff member can end the room; every later poll returns 409 `MEETING_ENDED`.
+- Media never touches the server. No TURN relay is configured, so strict networks can fail to connect.
+
+### 6.7 Notifications
+- Events (application update, verification, library due date, daily test, meeting) create a notification row. In-app only for now.
+- Email is sent only for verification, password reset, the account-exists notice and staff invites. There is no retry queue.
+- Planned: queue an email for every notification event, with retries in the worker.
 
 ## 7. Configuration and Secrets
 
-Environment variables (never committed): `DATABASE_URL`, `REDIS_URL`, `SESSION_SECRET`, `CSRF_SECRET`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `EMAIL_API_KEY`, `APP_URL`, `API_URL`, `SENTRY_DSN`.
+Environment variables (never committed). These are the ones the app reads today (`src/lib/env.ts`): `DATABASE_URL`, `SESSION_SECRET` (at least 32 characters; production fails closed without it), `APP_URL`, `MAIL_TRANSPORT` (`console`, `resend` or `smtp`), `MAIL_FROM`, `RESEND_API_KEY`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `DEV_LINK_PREVIEW`, `DEV_AUTH_BYPASS` (the last two are development only).
+
+Planned but not read yet: `REDIS_URL`, `CSRF_SECRET`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `API_URL`, `SENTRY_DSN`.
 Use the hosting provider's secret manager. Provide a `.env.example` with fake values only.
 
 ## 8. Testing Strategy

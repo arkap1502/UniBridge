@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.1 (Draft) |
+| Version | 0.2 (Draft) |
 | Applies to | Every developer, and any AI coding assistant working on this repository |
 | Related docs | UniBridge_PRD.md, UniBridge_Techspec.md, UniBridge_Schema.md, UniBridge_security.md, UniBridge_Tracker.md |
 
@@ -35,6 +35,8 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 - Before starting a task, find it in `UniBridge_Tracker.md` and mark it in progress.
 - After finishing, mark it done and note anything that changed.
 - Do not invent endpoints, tables, or roles that are not in the docs. If something is missing, add it to the docs first (or ask), then build it.
+- **Docs state what is true, not what is planned.** Every status block carries a date. Mark a screen **live** only when it reads real data; mark it **mock** while it uses `src/lib/app-data.ts` or `src/lib/deck-data.ts`. When a screen moves from mock to live, change its line in `Tracker.md` and in the page table of `AppFlow.md` in the same pull request.
+- Keep three lists apart in every doc: **claimed** (planned requirements), **built** (what the code does), **needed** (the gap). A dated "Implementation status" block is the place for the last two.
 
 ## 3. Code Style
 
@@ -57,7 +59,9 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 - Use **Prisma** or parameterised queries only. Never build SQL by joining strings.
 - Return the standard error shape from `UniBridge_Techspec.md`. Never return stack traces, SQL errors, or internal paths.
 - All list endpoints are paginated with a maximum page size.
-- Use database transactions for anything that changes more than one row (library issue and return, approvals, applications and status changes).
+- Use database transactions for anything that changes more than one row (library borrow, hold fulfilment and return, approvals, applications and status changes).
+- Library stock: lock the book row with `SELECT ... FOR UPDATE` inside the transaction, and keep `available_copies` between 0 and `total_copies`. A double click must not return a book twice or take the last copy twice. Reject a borrow while the student has an overdue book.
+- Meetings: a room is found by code **inside the caller's college**. Only presence and WebRTC signal rows are stored, and signal rows are pruned. Never store audio, video or a recording. The host or any staff member may end a room.
 - Never use `eval`, `new Function`, or shell commands with user input. If a process must run, use `execFile` with a fixed program and an argument array.
 - Do not make server-side requests to URLs supplied by users.
 - Use UTC for stored times.
@@ -71,6 +75,8 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
 - Accessible by default: labels, keyboard use, colour contrast, alt text.
 - Mobile first; test small screens.
 - Keep third-party scripts to a minimum; each one must be approved and covered by the Content Security Policy.
+- Do not present design-sample data as real. A page that shows `app-data` or `deck-data` must be listed as mock in the Tracker until it is connected.
+- Meeting pages may ask for camera and microphone; other pages must not. The middleware controls the permission policy per path.
 
 ## 6. Database Rules
 
@@ -104,7 +110,7 @@ These rules keep the code consistent, safe, and easy to maintain. If a rule must
   - File uploads are limited by type and size, stored in a private bucket with generated names, and scanned.
   - A resume leaves the student's own college only through an application the student chooses to send.
   - The match engine reads only learning and profile data; personal traits (gender, religion, caste, disability, etc.) are never used.
-  - Every sensitive action (login, approval, resume download, application and status change) is written to the audit log.
+  - Every sensitive action (login, approval, resume download, application and status change, library hold or issue, meeting create and end) is written to the audit log.
 - Add or update a dependency only after checking that it is maintained and needed. Pin versions; keep the lockfile committed.
 - Report a suspected vulnerability privately, not in a public issue.
 

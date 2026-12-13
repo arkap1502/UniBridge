@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Version | 0.2 (Draft) |
-| Status | Planning |
+| Version | 0.3 (Draft) |
+| Status | In development |
 | Related docs | UniBridge_Techspec.md, UniBridge_AppFlow.md, UniBridge_Schema.md, UniBridge_Implementationplan.md, UniBridge_Tracker.md, UniBridge_Rules.md, UniBridge_security.md |
 
 ---
@@ -13,6 +13,8 @@
 UniBridge is a web platform that connects **students** and **colleges**. Students build resumes and improve their domain knowledge every day. Colleges track that improvement, teach online, run their library, and manage placements.
 
 The platform **recommends and searches jobs and internships for each student** based on their progress, performance, and domain, and lets students **apply directly from the platform**.
+
+Students and staff can also **meet by video call** inside a college, and the library works without a librarian counter: a student can borrow, hold, return and ask for a title.
 
 ## 2. Vision and Goals
 
@@ -40,6 +42,15 @@ Each role has its own registration and login flow. New colleges are checked by t
 
 ## 4. Scope
 
+### Current build (13 December 2026)
+
+The following is built and runs against the database: registration, login, sessions, password reset, rate limits, audit log, the college roster and verifications, analytics, videos, staff, the library (catalogue, holds, requests, resources, loans, reminders), the placement board, the student jobs API (list, detail, save, apply, withdraw, applications) and meetings.
+
+Two gaps matter for planning:
+
+- Several student screens still show design-sample data: dashboard, resume, daily test, progress, learn, jobs, applications, privacy toggles. The APIs behind them exist.
+- Not built yet: college approval back-office, student CSV upload, MFA, resume PDF export, application PDF copy, video upload and scanning, library stock log and CSV import, library reports, email notifications for app and library events.
+
 ### In scope (MVP)
 
 - Role-based registration, login, email verification, and platform approval for colleges
@@ -47,6 +58,9 @@ Each role has its own registration and login flow. New colleges are checked by t
 - Domain selection and daily self-examination (quizzes) with progress tracking
 - College video upload and student video viewing
 - Library catalogue with in-stock / out-of-stock status and a college Library section for updates
+- Student library self-service: borrow, return, hold a title that is out, ask the library to buy a title, loan history
+- Digital library: notes, question papers and journals
+- Instant video meetings for a college, opened from `/meet`
 - Jobs and internships posted by the college placement cell
 - **Smart job matching**: ranking by domain, skills, performance, progress, and eligibility, with a "Why you match" breakdown
 - Job search and filters
@@ -71,6 +85,9 @@ Each role has its own registration and login flow. New colleges are checked by t
 - As a student, I can see my score history and weak topics, so I know what to study.
 - As a student, I can watch videos my college uploaded, so I can learn my subjects.
 - As a student, I can search the library and see if a book is in stock, so I do not make a wasted trip.
+- As a student, I can borrow a copy from my browser, return it, and hold a title that is out, so I do not queue at a desk.
+- As a student, I can ask the library to buy a title and read notes and question papers, so I have what I need for my course.
+- As a student or staff member, I can open a video room and share its code, so we can talk without another tool.
 - As a student, I can see jobs ranked by how well they fit my domain, skills, scores, and progress, so I do not waste time on poor matches.
 - As a student, I can see why a job matches me and what to improve to qualify, so I know my next step.
 - As a student, I can search and filter jobs by keyword, domain, type, location, work mode, and deadline.
@@ -140,6 +157,8 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | JOB-14 | Personal traits (gender, religion, caste, etc.) are never used in matching | M |
 | JOB-15 | External job feeds from official providers to widen the search | C |
 
+> **Implementation status (13 December 2026):** JOB-01 to JOB-04, JOB-07 to JOB-12 and JOB-14 have API support: `/api/v1/student/jobs` lists open drives of the student's college with a match score and reasons, and `/api/v1/student/jobs/[id]/apply`, `/save` and `/api/v1/student/applications/[id]/withdraw` enforce eligibility. Scores are computed when the list is read, not nightly (JOB-06). The `/jobs`, `/jobs/[id]` and `/applications` pages still show design data, so a student cannot yet use these features in the browser. JOB-15 is out of scope for now.
+
 ### 6.4 College
 
 | ID | Requirement | Priority |
@@ -162,9 +181,12 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | PLC-05 | Mark a student as placed | M |
 | PLC-06 | Bulk import of openings from CSV with preview | C |
 
-> **Implementation status (1 December 2026):** PLC-01 to PLC-05 are live on `/college/placements`. The board lists real drives, supports search and open/closed filters, publishes a drive, closes and reopens it, opens an applicant drawer, updates each application's status, and marks a student placed. PLC-06 (CSV import) is not built. The screens and API rules are documented in `docs/placements.md`.
+> **Implementation status (13 December 2026):** PLC-01 to PLC-05 are live on `/college/placements`. The board lists real drives, supports search and open/closed filters, publishes a drive, closes and reopens it, opens an applicant drawer, updates each application's status, and marks a student placed. PLC-06 (CSV import) is not built. The screens and API rules are documented in `docs/placements.md`.
 
 ### 6.4.2 College Library Management
+
+**Live screens:** `/library` (staff view: stock, holds, requests, add a title, reminders), `/library/resources` (digital resources, staff and student), `/library/loans` (student loan history).
+
 
 | ID | Requirement | Priority |
 |----|-------------|----------|
@@ -177,12 +199,35 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | LIB-07 | Reports: out of stock, low stock, overdue, most issued | S |
 | LIB-08 | History log of every stock change and who made it | M |
 | LIB-09 | Students see updated stock status immediately (In stock with copies, or Out of stock) | M |
+| LIB-10 | A student can borrow an in-stock copy and return it, up to 4 books at a time, with a 14-day due date | M |
+| LIB-11 | A student can hold a title when every copy is out; the desk marks it ready, fulfils or cancels it | M |
+| LIB-12 | A student can ask the library to buy a title; the desk approves or rejects it and the student is notified | S |
+| LIB-13 | Digital resources: notes, question papers and journals with subject and semester filters | S |
+| LIB-14 | The desk can send one due or overdue reminder per loan per day | S |
+| LIB-15 | Stock log of every change, and CSV import with a preview | S |
+
+> **Implementation status (13 December 2026):** LIB-01 to LIB-04 and LIB-07 to LIB-14 work, with a live staff view and a live student view on `/library`. Three parts differ from this table. Stock is set by editing a book's copy count; there is no separate change-with-reason step and no `book_stock_log` table (LIB-04, LIB-08 partly). CSV import (LIB-05) and the report screens (LIB-07) are not built. Holds, purchase requests, reminders, digital resources and the student loan history are additions made after this table was written. Library stats and the hold and request queues are live; the student catalogue is live too.
+
+### 6.4.3 Meetings
+
+| ID | Requirement | Priority |
+|----|-------------|----------|
+| MTG-01 | Any active account at an approved college can create a video room and get a shareable code | M |
+| MTG-02 | Anyone at the same college with the code can join; the room holds up to 20 people | M |
+| MTG-03 | Audio and video go peer to peer between browsers; the server carries only connection signals | M |
+| MTG-04 | The host or any staff member can end the room for everyone | M |
+| MTG-05 | A room list shows recent rooms and who is present | S |
+| MTG-06 | Rooms work through strict firewalls (TURN server) | S |
+| MTG-07 | No recording | M |
+
+> **Implementation status (13 December 2026):** MTG-01 to MTG-05 and MTG-07 are built (`/meet`, `/meet/[code]`, `/api/v1/meetings/*`). MTG-06 is not built, so two peers behind strict NAT may fail to connect. Meetings were not in the original plan; they are listed in the Tracker as an added feature.
 
 ### 6.5 Platform
 
 | ID | Requirement | Priority |
 |----|-------------|----------|
 | PLT-01 | In-app and email notifications | M |
+| PLT-01a | In-app notifications exist for applications, verification, library events, daily tests and meetings. Email is sent only for verification, password reset, account-exists notice and staff invite | M |
 | PLT-02 | Audit log of sensitive actions | M |
 | PLT-03 | Internal back-office tools: approve colleges, suspend accounts, remove content | M |
 | PLT-04 | Report abuse on any content or account | S |
@@ -193,6 +238,7 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 |------|-------------|
 | Security | Follows UniBridge_security.md: all listed web attack classes are blocked or heavily mitigated |
 | Privacy | Resume and scores are visible only to the student and staff of the student's own college; a resume goes with an application only when the student applies |
+| Meetings | Audio and video stay between browsers; the server stores only room, presence and signal rows, which are pruned after two minutes |
 | Fairness | Matching uses learning and profile data only, and explains every score |
 | Performance | Pages load in under 3 seconds on a normal connection; API p95 under 500 ms; "Jobs for you" opens in under 1 second (scores are pre-computed) |
 | Availability | 99.5% target in the first year; daily backups |
@@ -235,5 +281,5 @@ Priority: **M** = Must (MVP), **S** = Should, **C** = Could.
 | Release | Contents |
 |---------|----------|
 | MVP | Accounts, resume builder, daily tests, videos, library, placement cell jobs, smart matching, search, apply, application tracking |
-| v1.0 | MFA for college accounts, announcements, analytics, polish |
+| v1.0 | MFA for college accounts, announcements, analytics, polish, meetings |
 | Later | External job feeds, AI resume review, mock interviews, live classes, mobile app, employer accounts |
