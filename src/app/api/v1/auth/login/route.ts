@@ -13,12 +13,22 @@ export async function POST(request: NextRequest) {
     await assertCsrf(request);
     const input = await readJson(request, loginSchema);
 
-    await login(input, {
+    const outcome = await login(input, {
       ip: clientIp(request),
       userAgent: request.headers.get("user-agent"),
     });
 
-    return jsonOk({ redirectTo: "/dashboard" });
+    if (outcome.mfaRequired) {
+      return jsonOk({
+        redirectTo: null,
+        mfaRequired: true,
+        purpose: outcome.purpose,
+        challengeToken: outcome.challengeToken,
+        expiresIn: outcome.expiresIn,
+      });
+    }
+
+    return jsonOk({ redirectTo: "/dashboard", mfaRequired: false });
   } catch (error) {
     return handleApiError(error);
   }

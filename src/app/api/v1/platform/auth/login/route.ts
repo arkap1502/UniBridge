@@ -12,11 +12,20 @@ export async function POST(request: NextRequest) {
   try {
     await assertCsrf(request);
     const input = await readJson(request, platformLoginSchema);
-    await platformLogin(input, {
+    const outcome = await platformLogin(input, {
       ip: clientIp(request),
       userAgent: request.headers.get("user-agent"),
     });
-    return jsonOk({ signedIn: true });
+    if (outcome.mfaRequired) {
+      return jsonOk({
+        signedIn: false,
+        mfaRequired: true,
+        purpose: outcome.purpose,
+        challengeToken: outcome.challengeToken,
+        expiresIn: outcome.expiresIn,
+      });
+    }
+    return jsonOk({ signedIn: true, mfaRequired: false });
   } catch (error) {
     return handleApiError(error);
   }

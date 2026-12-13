@@ -5,8 +5,9 @@ import { ExportAnalyticsButton, type AnalyticsExportRow } from "@/components/app
 import { DepartmentScoreChart, MiniBars } from "@/components/app/charts";
 import { Icon, type IconName } from "@/components/app/icons";
 import { Badge, EmptyState, Panel, PanelHeader, Progress, StatCard } from "@/components/app/ui";
+import { ACADEMIC_ROLES } from "@/lib/college/access";
 import { getCollegeAnalytics } from "@/lib/college/analytics";
-import { requireStaff } from "@/lib/viewer";
+import { requireCollegeRole } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Analytics" };
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ const insightIcons: Record<string, IconName> = {
 };
 
 export default async function CollegeAnalyticsPage() {
-  const viewer = await requireStaff();
+  const viewer = await requireCollegeRole(ACADEMIC_ROLES);
   const data = await getCollegeAnalytics(viewer.context.college?.id ?? "");
   const { stats } = data;
 

@@ -80,6 +80,12 @@ export const LIMITS = {
   resendVerifyPerIp: { limit: 5, windowMs: 60 * 60 * 1000 },
   resendVerifyPerAddress: { limit: 3, windowMs: 60 * 60 * 1000 },
   lookupPerIp: { limit: 20, windowMs: 60 * 60 * 1000 },
+  /** Second factor: a wrong code must not be guessable at speed. */
+  mfaPerIp: { limit: 20, windowMs: 5 * 60 * 1000 },
+  mfaPerUser: { limit: 10, windowMs: 5 * 60 * 1000 },
+  passwordChangePerUser: { limit: 5, windowMs: 60 * 60 * 1000 },
+  /** Operator alert mail: at most six per event type per hour. */
+  securityAlert: { limit: 6, windowMs: 60 * 60 * 1000 },
   /** Student API: cheap reads, writes and the heavier search/match endpoints. */
   studentRead: { limit: 120, windowMs: 60 * 1000 },
   studentWrite: { limit: 40, windowMs: 60 * 1000 },

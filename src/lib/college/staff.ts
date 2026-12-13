@@ -8,6 +8,7 @@ import { randomToken } from "@/lib/crypto";
 import { recordAudit } from "@/lib/auth/audit";
 import { ApiError } from "@/lib/http";
 import { sendPasswordResetEmail } from "@/lib/mailer";
+import { securityAlert } from "@/lib/security-alerts";
 import type { StaffInviteInput } from "@/lib/validation/college";
 
 export type CollegeStaffRow = {
@@ -183,6 +184,12 @@ export async function updateStaffMember(
     target: member.userId,
     detail: [input.role, input.designation].filter(Boolean).join(",") || null,
   });
+  if (input.role && input.role !== member.user.role) {
+    await securityAlert(
+      "college.staff.role_changed",
+      `Account ${member.userId} moved from ${member.user.role} to ${input.role} by ${staffUserId}.`,
+    );
+  }
 
   return { userId: member.userId, updated: true };
 }

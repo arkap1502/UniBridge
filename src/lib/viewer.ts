@@ -135,3 +135,16 @@ export async function requireStaff(): Promise<Viewer> {
   if (!viewer.isStaff) redirect("/dashboard");
   return viewer;
 }
+
+/**
+ * College screen for a subset of roles. The API already refuses a role it does
+ * not own; this keeps the server-rendered page from loading data the navigation
+ * hides, so a typed URL cannot widen a librarian's view.
+ */
+export async function requireCollegeRole(roles: readonly string[]): Promise<Viewer> {
+  const viewer = await requireStaff();
+  // The design preview runs as a display-only stand-in, never a real session.
+  if (viewer.preview) return viewer;
+  if (!roles.includes(viewer.context.user.role)) redirect("/college");
+  return viewer;
+}

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { PageHeader, SectionHeading } from "@/components/app/app-shell";
 import { Icon } from "@/components/app/icons";
 import { ResourceForm } from "@/components/app/library-actions";
 import { ActionLink, Badge, EmptyState, Panel, Table } from "@/components/app/ui";
 import { listLibraryResources } from "@/lib/college/library-desk";
+import { LIBRARY_ROLES } from "@/lib/college/access";
 import { searchResources } from "@/lib/student/library";
 import { getViewer } from "@/lib/viewer";
 
@@ -80,6 +82,8 @@ function Filters({ q, type, subject, semester }: { q?: string; type?: string; su
 
 export default async function ResourcesPage({ searchParams }: { searchParams: Params }) {
   const viewer = await getViewer();
+  const isLibraryStaff = (LIBRARY_ROLES as readonly string[]).includes(viewer.context.user.role);
+  if (!viewer.preview && viewer.isStaff && !isLibraryStaff) redirect("/college");
   const params = await searchParams;
   const collegeId = viewer.context.college?.id ?? "";
 

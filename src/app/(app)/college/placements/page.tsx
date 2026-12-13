@@ -13,7 +13,7 @@ import { EmployerVerificationList } from "@/components/app/employer-verification
 import { PLACEMENT_ROLES } from "@/lib/college/access";
 import { getPlacementBoard, listEmployers } from "@/lib/college/placements";
 import { placementQuerySchema, type PlacementQuery } from "@/lib/validation/college";
-import { requireStaff } from "@/lib/viewer";
+import { requireCollegeRole } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Placements" };
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function CollegePlacementsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const viewer = await requireStaff();
+  const viewer = await requireCollegeRole(PLACEMENT_ROLES);
   const raw = await searchParams;
   const flat = Object.fromEntries(
     Object.entries(raw).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),

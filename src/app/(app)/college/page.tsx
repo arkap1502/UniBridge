@@ -6,6 +6,7 @@ import { DepartmentScoreChart } from "@/components/app/charts";
 import { Icon, type IconName } from "@/components/app/icons";
 import { ActionLink, Badge, Panel, PanelHeader, Progress, StatCard } from "@/components/app/ui";
 import { collegeActivity, collegePulse, recentVerifications } from "@/lib/app-data";
+import { ACADEMIC_ROLES, PLACEMENT_ROLES } from "@/lib/college/roles";
 import { getPlacementBoard } from "@/lib/college/placements";
 import { collegeStats, departmentScores } from "@/lib/deck-data";
 import { requireStaff } from "@/lib/viewer";
@@ -30,8 +31,14 @@ const activityTone = {
 
 export default async function CollegeOverviewPage() {
   const viewer = await requireStaff();
-  const board = await getPlacementBoard(viewer.context.college?.id ?? "");
-  const liveDrives = board.drives
+  const role = viewer.context.user.role;
+  // The overview is shared by every staff role, but the placement pipeline and
+  // the verification queue are not: only load them for the roles that own them,
+  // so a librarian's page cannot show application counts.
+  const canPlacement = (PLACEMENT_ROLES as readonly string[]).includes(role);
+  const canAcademic = (ACADEMIC_ROLES as readonly string[]).includes(role);
+  const board = canPlacement ? await getPlacementBoard(viewer.context.college?.id ?? "") : null;
+  const liveDrives = (board?.drives ?? [])
     .filter(
       (drive) => drive.isOpen && (drive.daysLeft === null || drive.daysLeft >= 0),
     )
@@ -46,12 +53,16 @@ export default async function CollegeOverviewPage() {
         initials={viewer.initials}
         actions={
           <div className="flex items-center gap-2">
-            <ActionLink href="/college/analytics" icon="chart">
-              Full analytics
-            </ActionLink>
-            <ActionLink href="/college/placements" icon="plus" tone="primary">
-              New drive
-            </ActionLink>
+            {canAcademic ? (
+              <ActionLink href="/college/analytics" icon="chart">
+                Full analytics
+              </ActionLink>
+            ) : null}
+            {canPlacement ? (
+              <ActionLink href="/college/placements" icon="plus" tone="primary">
+                New drive
+              </ActionLink>
+            ) : null}
           </div>
         }
       />
@@ -62,18 +73,18 @@ export default async function CollegeOverviewPage() {
             key={stat.label}
             label={stat.label}
             value={
-              index === 2
+              index === 2 && board
                 ? String(board.stats.openDrives)
-                : index === 3
+                : index === 3 && board
                   ? String(board.stats.placed)
                   : stat.value
             }
             icon={statIcons[index] ?? "dot"}
             tone={statTones[index] ?? "teal"}
             hint={
-              index === 2
+              index === 2 && board
                 ? `${board.counts.closed} closed`
-                : index === 3
+                : index === 3 && board
                   ? "joined through the platform"
                   : statHints[index]
             }
@@ -102,6 +113,7 @@ export default async function CollegeOverviewPage() {
         </Panel>
 
         <div className="space-y-4">
+          {board ? (
           <Panel>
             <PanelHeader
               title="Placement drives"
@@ -153,6 +165,7 @@ export default async function CollegeOverviewPage() {
               </ul>
             )}
           </Panel>
+          ) : null}
 
           <Panel className="bg-ink text-white">
             <div className="flex items-center justify-between">
@@ -197,6 +210,7 @@ export default async function CollegeOverviewPage() {
           </ol>
         </Panel>
 
+        {canAcademic ? (
         <Panel>
           <PanelHeader
             title="Needs your attention"
@@ -241,6 +255,7 @@ export default async function CollegeOverviewPage() {
             </Link>
           </div>
         </Panel>
+        ) : null}
       </section>
     </>
   );

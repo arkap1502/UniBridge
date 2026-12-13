@@ -9,7 +9,7 @@ import { Badge, Panel, PanelHeader, Progress, StatCard, StatusPill, Table } from
 import { ACADEMIC_ROLES } from "@/lib/college/access";
 import { getCollegeStudent } from "@/lib/college/students";
 import { ApiError } from "@/lib/http";
-import { requireStaff } from "@/lib/viewer";
+import { requireCollegeRole } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Student profile" };
 export const dynamic = "force-dynamic";
@@ -28,7 +28,7 @@ export default async function CollegeStudentPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const viewer = await requireStaff();
+  const viewer = await requireCollegeRole(ACADEMIC_ROLES);
   const { id } = await params;
 
   const student = await getCollegeStudent(viewer.context.college?.id ?? "", id).catch(

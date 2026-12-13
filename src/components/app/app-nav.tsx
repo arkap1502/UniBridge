@@ -27,6 +27,7 @@ export type NavViewer = {
   collegeName: string;
   collegeCode: string | null;
   isStaff: boolean;
+  role: string;
 };
 
 function isActive(pathname: string, item: NavItem): boolean {

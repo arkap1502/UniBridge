@@ -7,7 +7,7 @@ import { LIMITS, consumeRateLimit } from "@/lib/auth/rate-limit";
 import { recordAudit } from "@/lib/auth/audit";
 import { checkPasswordPolicy, hashPassword, isBreachedPassword } from "@/lib/auth/password";
 import { consumeEmailToken, issueEmailToken } from "@/lib/auth/tokens";
-import { sendPasswordResetEmail } from "@/lib/mailer";
+import { sendPasswordChangedEmail, sendPasswordResetEmail } from "@/lib/mailer";
 import { sha256 } from "@/lib/crypto";
 
 /**
@@ -124,4 +124,5 @@ export async function resetPassword(
     ip: meta.ip,
     userAgent: meta.userAgent,
   });
+  await sendPasswordChangedEmail(record.user.email, new Date());
 }

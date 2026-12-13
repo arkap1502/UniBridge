@@ -19,7 +19,12 @@ const statusTone: Record<string, "green" | "amber" | "red" | "grey"> = {
 
 export default async function PlatformPage() {
   const context = await getAuthContext();
-  if (!context || context.user.role !== "PLATFORM_ADMIN") {
+  if (
+    !context ||
+    context.user.role !== "PLATFORM_ADMIN" ||
+    context.user.status !== "ACTIVE" ||
+    context.user.emailVerifiedAt === null
+  ) {
     redirect("/platform/login");
   }
 

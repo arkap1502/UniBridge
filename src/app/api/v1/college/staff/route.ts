@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const session = await requireCollegeSession();
+    const session = await requireCollegeSession("read", ADMIN_ROLES);
     return jsonOk(await listCollegeStaff(session.collegeId));
   } catch (error) {
     return handleApiError(error);

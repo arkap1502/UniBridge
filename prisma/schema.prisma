@@ -47,6 +47,11 @@ model User {
   emailVerifiedAt DateTime? @map("email_verified_at")
   failedLogins    Int       @default(0) @map("failed_logins")
   lockedUntil     DateTime? @map("locked_until")
+  /** Base32 TOTP secret. Stored before MFA is confirmed, then enabled by one valid code. */
+  totpSecret          String?   @map("totp_secret")
+  totpEnabledAt       DateTime? @map("totp_enabled_at")
+  /** SHA-256 of each unused recovery code; the codes themselves are shown once. */
+  totpRecoveryHashes  String[]  @default([]) @map("totp_recovery_hashes")
   lastLoginAt     DateTime? @map("last_login_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")

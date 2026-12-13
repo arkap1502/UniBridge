@@ -19,11 +19,8 @@ export type CollegeSession = {
 
 export type CollegeLimit = "read" | "write" | "search";
 
-/** Roles allowed per action. Ownership always comes from the session. */
-export const PLACEMENT_ROLES = ["COLLEGE_ADMIN", "PLACEMENT"] as const;
-export const LIBRARY_ROLES = ["COLLEGE_ADMIN", "LIBRARIAN"] as const;
-export const ACADEMIC_ROLES = ["COLLEGE_ADMIN", "FACULTY", "PLACEMENT"] as const;
-export const ADMIN_ROLES = ["COLLEGE_ADMIN"] as const;
+/** Role lists live in a plain module so pages, routes and nav share them. */
+export { ACADEMIC_ROLES, ADMIN_ROLES, LIBRARY_ROLES, PLACEMENT_ROLES } from "@/lib/college/roles";
 
 const LIMIT_CONFIG = {
   read: LIMITS.collegeRead,

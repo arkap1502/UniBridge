@@ -35,6 +35,8 @@ export function LoginForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [demoNote, setDemoNote] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState("");
 
   const isStudent = role === "STUDENT";
 
@@ -57,12 +59,35 @@ export function LoginForm({
     setDemoNote(null);
 
     try {
-      await postJson("/api/v1/auth/login", {
+      if (challenge) {
+        await postJson("/api/v1/auth/mfa/verify", { challengeToken: challenge, code });
+        router.replace("/dashboard");
+        router.refresh();
+        return;
+      }
+
+      const result = await postJson<{
+        mfaRequired?: boolean;
+        purpose?: "verify" | "enroll";
+        challengeToken?: string;
+      }>("/api/v1/auth/login", {
         role,
         collegeId: collegeId.trim().toUpperCase(),
         memberId: memberId.trim(),
         password,
       });
+
+      if (result?.mfaRequired && result.challengeToken) {
+        if (result.purpose === "enroll") {
+          router.push(`/security/mfa-setup?token=${encodeURIComponent(result.challengeToken)}`);
+          return;
+        }
+        setChallenge(result.challengeToken);
+        setCode("");
+        setLoading(false);
+        return;
+      }
+
       router.replace("/dashboard");
       router.refresh();
     } catch (caught) {
@@ -76,6 +101,47 @@ export function LoginForm({
       }
       setLoading(false);
     }
+  }
+
+  if (challenge) {
+    return (
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {error ? <Alert tone="error">{error}</Alert> : null}
+        <div>
+          <h2 className="text-[15px] font-bold text-ink">Two-step check</h2>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-slate-ink">
+            Open your authenticator app and enter the 6-digit code. A recovery code works too.
+          </p>
+        </div>
+        <TextField
+          label="Code"
+          name="code"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          placeholder="123456"
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          spellCheck={false}
+          maxLength={20}
+          className="[&_input]:font-mono [&_input]:tracking-[0.2em]"
+          required
+        />
+        <Button type="submit" loading={loading}>
+          {loading ? "Checking…" : "Continue"}
+        </Button>
+        <button
+          type="button"
+          onClick={() => {
+            setChallenge(null);
+            setCode("");
+            setError(null);
+          }}
+          className="w-full text-center text-[12.5px] font-semibold text-slate-ink hover:text-ink"
+        >
+          Use a different account
+        </button>
+      </form>
+    );
   }
 
   return (

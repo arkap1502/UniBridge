@@ -51,30 +51,20 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 /**
- * College IDs are typed by the student, so registration never insists that the
- * code is already on file. A known code resolves to its college; an unknown one
- * is stored as a pending college (name falls back to the code) so the student
- * can join now and the college can be completed and verified later.
+ * A student may join only a college that the platform has approved. Earlier
+ * versions created a PENDING college for any unknown code, which let a person
+ * invent a college identity; that path is closed. The same message covers
+ * "unknown" and "not approved yet" so the code cannot be probed for status.
  */
 async function resolveCollegeForStudent(code: string) {
   const existing = await prisma.college.findUnique({ where: { code } });
-  if (existing) {
-    if (["SUSPENDED", "REJECTED"].includes(existing.status)) {
-      throw fieldError("collegeId", "That College ID is no longer active.");
-    }
-    return existing;
+  if (!existing || existing.status !== "ACTIVE") {
+    throw fieldError(
+      "collegeId",
+      "We could not find an approved college with that ID. Check the ID or ask your college office.",
+    );
   }
-
-  try {
-    return await prisma.college.create({ data: { name: code, code, status: "PENDING" } });
-  } catch (error) {
-    // Two students can submit the same new code at once.
-    if (isUniqueViolation(error)) {
-      const created = await prisma.college.findUnique({ where: { code } });
-      if (created) return created;
-    }
-    throw error;
-  }
+  return existing;
 }
 
 async function startVerification(userId: string, email: string, fullName: string): Promise<string> {
@@ -110,14 +100,21 @@ export async function registerStudent(
     return { devVerificationUrl: null };
   }
 
+  // Same non-enumeration rule as the email above: a taken Student ID gets the
+  // ordinary success answer, and the real owner is warned by email instead.
   const duplicateMember = await prisma.student.findUnique({
     where: { collegeId_rollNumber: { collegeId: college.id, rollNumber: input.studentId } },
+    include: { user: { select: { email: true } } },
   });
   if (duplicateMember) {
-    throw fieldError(
-      "studentId",
-      "That Student ID is already registered with this college. Contact your college office.",
-    );
+    await sendAccountExistsNotice(duplicateMember.user.email);
+    await recordAudit({
+      action: "auth.register.student.duplicate_member",
+      outcome: "FAILURE",
+      target: college.code,
+      ip,
+    });
+    return { devVerificationUrl: null };
   }
 
   const passwordHash = await hashPassword(input.password);

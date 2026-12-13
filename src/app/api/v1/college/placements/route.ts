@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await requireCollegeSession();
+    const session = await requireCollegeSession("read", PLACEMENT_ROLES);
     const filters = readQuery(request, placementQuerySchema);
     return jsonOk(await getPlacementBoard(session.collegeId, filters));
   } catch (error) {

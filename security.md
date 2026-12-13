@@ -22,7 +22,7 @@ Our approach:
 
 Because this platform holds student records, resumes, scores, and job applications, we also treat **broken access control** (one user reading another's data) as a top risk, even though it is not on your list. It is the most common serious web flaw.
 
-> **Where the build stands (13 December 2026).** This document describes the target controls. The code samples below use Express and Helmet for illustration; the app is Next.js and sets the same headers in `src/middleware.ts`. Built and working: Argon2id, server-side sessions with a hashed token, CSRF double-submit plus origin check, login rate limits and lockout, generic errors, CSP with a nonce, `frame-ancestors 'none'`, `nosniff`, body size caps, Zod on every request, college-scoped queries, audit logging, and per-route limits. Not built: MFA, CAPTCHA, Redis, object storage and signed URLs, antivirus scanning, CSV import protection (no import), automated access-control tests, CI scans, edge WAF, backups. Read "not built" as a known gap, not as a silent one.
+> **Where the build stands (13 December 2026, after the security audit).** This document describes the target controls. The code samples below use Express and Helmet for illustration; the app is Next.js and sets the same headers in `src/middleware.ts`. Built and working: Argon2id, server-side sessions with a hashed token and rotation at login, CSRF double-submit plus origin check, progressive login delays that never lock a real user out, TOTP MFA with recovery codes, self-service password change that ends other sessions, generic errors, CSP with a nonce, `frame-ancestors 'none'`, `nosniff`, body size caps, Zod on every request, college-scoped queries, audit logging, and per-route limits. Not built: CAPTCHA, Redis, object storage and signed URLs, antivirus scanning, automated access-control tests in CI, edge WAF, backups. Read "not built" as a known gap, not as a silent one. See `docs/Security-Audit.md` for the findings, evidence and retests.
 
 ## 1. Core Principles
 
@@ -155,7 +155,7 @@ app.use(helmet({
 **Defences**
 - Passwords hashed with **Argon2id**. Minimum length 10; check against common and breached passwords (Have I Been Pwned range API, which sends only a hash prefix).
 - **Email verification** before first login.
-- **MFA (TOTP)** required for college and platform-team accounts; offered to students.
+- **MFA (TOTP)** with SHA-1, 6 digits and 30-second steps, plus eight single-use recovery codes stored as SHA-256 hashes. Enforced for `COLLEGE_ADMIN` and `PLATFORM_ADMIN` when `MFA_ENFORCED` is on (default in production, off in development). Anyone who turns it on is challenged at every sign-in; a forced enrolment gets no session until one valid code is entered.
 - Password reset tokens: 32 random bytes, stored **hashed**, single use, expire in 30 minutes. After a reset, all sessions for that user are ended.
 - **Login uses a college ID plus a personal ID plus a password** (College ID, then Student ID or Staff ID). These IDs are **identifiers, not secrets**: knowing a Student ID must never be enough to get in, and nothing is granted on the strength of an ID alone. The server resolves the college first, then looks up the user **inside that college**, so the same Student ID in two colleges never collides.
 - Wrong College ID, wrong member ID, wrong password, locked account, and unapproved account all return the **same generic message** and take about the same time, so attackers cannot discover which IDs exist. The optional organisation-name lookup on the login page is rate limited and returns the same shape for unknown codes.
@@ -173,8 +173,8 @@ const ok = await argon2.verify(storedHash, password);
 
 **Defences**
 - Rate limits **per IP**, **per account**, and **per organisation ID** (to catch someone trying many Student IDs in one college) on login, register, password reset, and MFA endpoints.
-- After repeated failures, slow responses and temporarily lock the account; email the owner.
-- CAPTCHA (for example Cloudflare Turnstile) after several failures.
+- Repeated wrong passwords add a growing delay (30 s, then doubling, capped at 15 minutes). The password is checked first, so the correct password always signs in: this stops the lockout from becoming a denial of service against a known account.
+- CAPTCHA (for example Cloudflare Turnstile) after several failures. **Not built.**
 - MFA makes stolen passwords far less useful.
 - Block known-breached passwords at registration and reset.
 - Alert when many different accounts fail from one IP, or one account fails from many IPs.
@@ -195,8 +195,8 @@ app.post('/api/v1/auth/login', loginLimiter, loginHandler);
 **Defences**
 - Session ID is a long random value; only its SHA-256 hash is stored, in the PostgreSQL `sessions` table. The browser holds only the cookie. Redis was the plan; it is not used.
 - Cookie flags: `HttpOnly`, `Secure`, `SameSite=Lax` (or `Strict`), `__Host-` prefix, no `Domain` attribute. The current build uses `__Host-ub.sid` in production and `ub.sid` on local HTTP, where a `Secure` cookie would be dropped.
-- **New session ID on login** and when privileges change (prevents session fixation).
-- Idle timeout 30 minutes; absolute timeout 12 hours (shorter for back-office accounts). Sessions are ended on password change and on "log out of all devices".
+- **New session ID on login**: the cookie presented to the login form is deleted before the new session is created (`dropPresentedSession`), so a stolen cookie cannot outlive the sign-in. Roles are read from the database on every request, so a role change takes effect at once.
+- Idle timeout 30 minutes; absolute timeout 12 hours. A password change or reset ends every session except the one that made the change; `POST /api/v1/auth/sessions/revoke-others` ends the rest from the `/security` page.
 - HTTPS and HSTS everywhere, so tokens cannot be sniffed.
 - XSS defences (section 3.2) stop script-based theft.
 - Show users their active sessions and let them end any of them.
@@ -499,7 +499,7 @@ Keep a contact list: tech lead, hosting support, domain registrar, legal adviser
 
 ## 15. Pre-Launch Security Checklist
 
-**Status on 13 December 2026:** 8 of the application items have code behind them (validation, CSP, no shell, CSRF, scoped queries, generic errors, scripts free of `dangerouslySetInnerHTML`); 4 do not (access-control tests, PDF/upload controls, import protections, matching test). Nothing in the infrastructure or process list is done. The checklist stays unchecked until each item is verified.
+**Status on 13 December 2026:** validation, CSP, no shell, CSRF, scoped queries, generic errors, session rotation, MFA, password change and the audit log all have code and tests behind them. Access-control checks were run against a live server (see `docs/Security-Audit.md`); they are not yet in CI. Upload controls do not apply because there is no upload endpoint. Nothing in the infrastructure list is done. The checklist stays unchecked until each item is verified on the deployment.
 
 **Application**
 - [ ] All inputs validated with Zod; no string-built SQL

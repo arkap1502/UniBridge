@@ -4,7 +4,8 @@ import { PageHeader, SectionHeading } from "@/components/app/app-shell";
 import { Icon } from "@/components/app/icons";
 import { Badge, Panel, PanelHeader, StatCard, StatusPill, Table } from "@/components/app/ui";
 import { staffMembers } from "@/lib/app-data";
-import { requireStaff } from "@/lib/viewer";
+import { ADMIN_ROLES } from "@/lib/college/access";
+import { requireCollegeRole } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Staff" };
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ const roleTone: Record<string, "teal" | "blue" | "amber" | "grey"> = {
 };
 
 export default async function CollegeStaffPage() {
-  const viewer = await requireStaff();
+  const viewer = await requireCollegeRole(ADMIN_ROLES);
 
   return (
     <>

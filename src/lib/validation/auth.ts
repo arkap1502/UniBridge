@@ -194,3 +194,49 @@ export const resetPasswordSchema = z
 export const organisationLookupSchema = z.object({
   code: z.string().trim().toUpperCase().max(32, "Keep the College ID under 32 characters."),
 });
+
+/* --------------------------------------------------------- second factor */
+
+const mfaCode = z
+  .string()
+  .trim()
+  .min(6, "Enter the 6-digit code, or a recovery code.")
+  .max(20, "That code is too long.");
+
+const challengeToken = z.string().trim().min(20, "Start signing in again.").max(600);
+
+export const mfaVerifySchema = z.object({
+  challengeToken,
+  code: mfaCode,
+});
+
+export const mfaSetupSchema = z.object({
+  challengeToken: challengeToken.optional(),
+});
+
+export const mfaEnableSchema = z.object({
+  challengeToken: challengeToken.optional(),
+  code: mfaCode,
+});
+
+export const mfaDisableSchema = z.object({
+  password: z.string().min(1, "Enter your password.").max(128),
+  code: mfaCode,
+});
+
+export const passwordChangeSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Enter your current password.").max(128),
+    password,
+    confirmPassword: z.string().min(1, "Repeat your new password."),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    message: "Both passwords must match.",
+    path: ["confirmPassword"],
+  })
+  .refine((value) => value.password !== value.currentPassword, {
+    message: "Choose a password you have not used here.",
+    path: ["password"],
+  });
+
+export type PasswordChangeInput = z.infer<typeof passwordChangeSchema>;

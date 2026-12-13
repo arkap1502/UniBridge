@@ -33,13 +33,33 @@ export const env = {
   smtpSecure: process.env.SMTP_SECURE === "true",
   smtpUser: process.env.SMTP_USER ?? null,
   smtpPass: process.env.SMTP_PASS ?? null,
-  /** Development-only: surfaces email links in the UI instead of sending mail. */
-  devLinkPreview: !isProd && process.env.DEV_LINK_PREVIEW !== "false",
+  /**
+   * Surfaces email links in the API response instead of sending mail. Off by
+   * default and must be switched on with DEV_LINK_PREVIEW=true: a staging copy
+   * that forgot NODE_ENV=production must not hand out reset links.
+   */
+  devLinkPreview: !isProd && process.env.DEV_LINK_PREVIEW === "true",
+  /**
+   * Two-step sign-in is enforced for privileged roles (college and platform
+   * admins) unless MFA_ENFORCED=false. Off by default outside production so
+   * local demo accounts keep working.
+   */
+  mfaEnforced:
+    process.env.MFA_ENFORCED === "true"
+      ? true
+      : process.env.MFA_ENFORCED === "false"
+        ? false
+        : isProd,
   /**
    * Shared secret for the scheduled runners (job alerts, external feed sync).
    * Unset means the endpoints stay closed.
    */
   cronSecret: process.env.CRON_SECRET ?? null,
+  /**
+   * Where high-risk security events are mailed. Unset keeps alerts in the
+   * server log only. Use a monitored operations mailbox, never a user address.
+   */
+  securityAlertEmail: process.env.SECURITY_ALERT_EMAIL ?? null,
   /** Licensed job feed. Without these values the sync reports "not configured". */
   jobFeedProvider: process.env.JOB_FEED_PROVIDER ?? null,
   jobFeedUrl: process.env.JOB_FEED_URL ?? null,

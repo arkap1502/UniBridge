@@ -5,6 +5,7 @@ import type { NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { ApiError } from "@/lib/http";
 import { recordAudit } from "@/lib/auth/audit";
+import { safeEqual } from "@/lib/crypto";
 
 /**
  * Guards the scheduled runners. A request must carry the shared secret, and
@@ -20,7 +21,7 @@ export function assertCron(request: NextRequest): void {
   if (!env.cronSecret) {
     throw new ApiError(503, "CRON_NOT_CONFIGURED", "Set CRON_SECRET to enable the scheduled runners.");
   }
-  if (!provided || provided !== env.cronSecret) {
+  if (!provided || !safeEqual(provided, env.cronSecret)) {
     throw new ApiError(401, "UNAUTHORISED", "A valid cron secret is required.");
   }
 }

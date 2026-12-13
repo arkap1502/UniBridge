@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { PageHeader, SectionHeading } from "@/components/app/app-shell";
 import { Icon } from "@/components/app/icons";
@@ -24,6 +25,7 @@ import {
   Table,
 } from "@/components/app/ui";
 import { getLibraryDeskStats, listBookRequests, listReservationQueue } from "@/lib/college/library-desk";
+import { LIBRARY_ROLES } from "@/lib/college/access";
 import { listCollegeBooks } from "@/lib/college/library";
 import {
   BORROW_LIMIT,
@@ -88,6 +90,10 @@ function CatalogueSearch({ q, subject, semester }: { q?: string; subject?: strin
 
 export default async function LibraryPage({ searchParams }: { searchParams: Params }) {
   const viewer = await getViewer();
+  // Desk data (hold queues, borrower names) is for the library desk only; other
+  // staff roles have no library link and are sent back to their overview.
+  const isLibraryStaff = (LIBRARY_ROLES as readonly string[]).includes(viewer.context.user.role);
+  if (!viewer.preview && viewer.isStaff && !isLibraryStaff) redirect("/college");
   const params = await searchParams;
   const collegeId = viewer.context.college?.id ?? "";
 

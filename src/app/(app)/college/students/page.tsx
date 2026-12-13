@@ -5,9 +5,10 @@ import { PageHeader, SectionHeading } from "@/components/app/app-shell";
 import { ExportStudentsButton } from "@/components/app/college-students";
 import { Icon } from "@/components/app/icons";
 import { ActionLink, EmptyState, Panel, PanelHeader, Progress, StatCard, StatusPill, Table } from "@/components/app/ui";
+import { ACADEMIC_ROLES } from "@/lib/college/access";
 import { listCollegeStudents } from "@/lib/college/students";
 import { collegeStudentQuerySchema, type CollegeStudentQuery } from "@/lib/validation/college";
-import { requireStaff } from "@/lib/viewer";
+import { requireCollegeRole } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Students" };
 export const dynamic = "force-dynamic";
@@ -51,7 +52,7 @@ export default async function CollegeStudentsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const viewer = await requireStaff();
+  const viewer = await requireCollegeRole(ACADEMIC_ROLES);
   const raw = await searchParams;
   const flat = Object.fromEntries(
     Object.entries(raw).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),

@@ -186,7 +186,7 @@ export function StudentRegisterForm() {
               value={values.collegeId}
               onChange={(event) => update("collegeId", event.target.value.toUpperCase())}
               placeholder="As issued by your college"
-              hint="Formats differ by college."
+              hint="Only an approved college can be joined."
               error={errors.collegeId}
               maxLength={32}
               spellCheck={false}

@@ -26,7 +26,7 @@ type Params = Promise<{ type?: string; q?: string }>;
 
 export default async function LibraryReportsPage({ searchParams }: { searchParams: Params }) {
   const viewer = await requireStaff();
-  if (!(LIBRARY_ROLES as readonly string[]).includes(viewer.context.user.role)) {
+  if (!viewer.preview && !(LIBRARY_ROLES as readonly string[]).includes(viewer.context.user.role)) {
     redirect("/college");
   }
 

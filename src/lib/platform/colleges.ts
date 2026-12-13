@@ -4,6 +4,7 @@ import { randomInt } from "node:crypto";
 
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/auth/audit";
+import { securityAlert } from "@/lib/security-alerts";
 import { ApiError } from "@/lib/http";
 import type { PlatformDecisionInput } from "@/lib/validation/platform";
 
@@ -180,6 +181,13 @@ export async function reviewCollege(
     target: college.id,
     detail: input.reason ? `${college.name}: ${input.reason}` : college.name,
   });
+
+  if (input.decision === "SUSPEND" || input.decision === "REJECT") {
+    await securityAlert(
+      `platform.college.${input.decision.toLowerCase()}`,
+      `College ${college.name} (${college.id}) was ${input.decision.toLowerCase()} by ${actorId}.`,
+    );
+  }
 
   if (input.decision === "APPROVE" && updated.code) {
     await prisma.notification.createMany({

@@ -120,6 +120,24 @@ export async function sendEventEmail(
   });
 }
 
+/** Tells a real user that their password changed, so a takeover is visible. */
+export async function sendPasswordChangedEmail(to: string, when: Date): Promise<void> {
+  await send({
+    to,
+    subject: "Your UniBridge password was changed",
+    text: `Your UniBridge password was changed on ${when.toISOString()}.\n\nEvery other signed-in device was signed out. If this was you, no action is needed. If it was not, reset your password immediately and contact your college office.`,
+  });
+}
+
+/** Operator-facing alert. Contains event metadata only, never credentials. */
+export async function sendSecurityAlertEmail(to: string, event: string, detail: string): Promise<void> {
+  await send({
+    to,
+    subject: `[UniBridge security] ${event}`,
+    text: `A high-risk event was recorded.\n\nEvent: ${event}\nDetail: ${detail}\nTime: ${new Date().toISOString()}\n\nReview the audit log in the platform console.`,
+  });
+}
+
 export async function sendAccountExistsNotice(to: string): Promise<void> {
   await send({
     to,

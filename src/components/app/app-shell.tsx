@@ -2,6 +2,7 @@ import type { IconName } from "@/components/app/icons";
 import { Icon } from "@/components/app/icons";
 import { PreviewRoleSwitch } from "@/components/app/preview-role-switch";
 import { AppNav, type NavGroup, type NavViewer } from "@/components/app/app-nav";
+import { collegeNavFor } from "@/lib/college/nav";
 import type { Viewer } from "@/lib/viewer";
 import { cx } from "@/lib/cx";
 
@@ -50,29 +51,7 @@ const studentNav: readonly NavGroup[] = [
       { label: "Profile", href: "/profile", icon: "idCard" },
       { label: "Notifications", href: "/notifications", icon: "bell" },
       { label: "Privacy", href: "/privacy", icon: "shield" },
-    ],
-  },
-];
-
-const collegeNav: readonly NavGroup[] = [
-  {
-    label: "Institution",
-    items: [
-      { label: "Overview", href: "/college", icon: "pie" },
-      { label: "Students", href: "/college/students", icon: "users" },
-      { label: "Analytics", href: "/college/analytics", icon: "chart" },
-      { label: "Videos", href: "/college/videos", icon: "video" },
-    ],
-  },
-  {
-    label: "Operations",
-    items: [
-      { label: "Library", href: "/library", icon: "library" },
-      { label: "Meet", href: "/meet", icon: "video" },
-      { label: "Placements", href: "/college/placements", icon: "briefcase" },
-      { label: "Verifications", href: "/college/verifications", icon: "checkCircle", badge: "3" },
-      { label: "Announcements", href: "/college/announcements", icon: "bell" },
-      { label: "Staff", href: "/college/staff", icon: "idCard" },
+      { label: "Security", href: "/security", icon: "lock" },
     ],
   },
 ];
@@ -85,7 +64,7 @@ function roleLabel(viewer: Viewer): string {
 }
 
 export function AppShell({ viewer, children }: { viewer: Viewer; children: React.ReactNode }) {
-  const groups = viewer.isStaff ? collegeNav : studentNav;
+  const groups = viewer.isStaff ? collegeNavFor(viewer.context.user.role) : studentNav;
   const navViewer: NavViewer = {
     name: viewer.name,
     initials: viewer.initials,
@@ -93,6 +72,7 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
     collegeName: viewer.context.college?.name ?? "UniBridge",
     collegeCode: viewer.context.college?.code ?? null,
     isStaff: viewer.isStaff,
+    role: viewer.context.user.role,
   };
 
   return (

@@ -7,7 +7,7 @@ import { Icon } from "@/components/app/icons";
 import { Badge, EmptyState, Panel, PanelHeader, StatCard } from "@/components/app/ui";
 import { ACADEMIC_ROLES } from "@/lib/college/access";
 import { getVerificationBoard } from "@/lib/college/students";
-import { requireStaff } from "@/lib/viewer";
+import { requireCollegeRole } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Verifications" };
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ function initialsOf(name: string): string {
 }
 
 export default async function CollegeVerificationsPage() {
-  const viewer = await requireStaff();
+  const viewer = await requireCollegeRole(ACADEMIC_ROLES);
   const { queue, summary } = await getVerificationBoard(viewer.context.college?.id ?? "");
   const canDecide = (ACADEMIC_ROLES as readonly string[]).includes(viewer.context.user.role);
 

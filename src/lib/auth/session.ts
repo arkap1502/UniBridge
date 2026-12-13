@@ -85,6 +85,17 @@ export async function createSession(userId: string, meta: SessionMeta): Promise<
   store.set(SESSION_COOKIE, token, cookieOptions(ABSOLUTE_TIMEOUT_MS / 1000));
 }
 
+/**
+ * Removes the session tied to the cookie the browser sent. Called on login so
+ * a session identifier is never reused across an authentication boundary.
+ */
+export async function dropPresentedSession(): Promise<void> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (!token) return;
+  await prisma.session.deleteMany({ where: { tokenHash: sha256(token) } });
+}
+
 export async function destroySession(): Promise<void> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
