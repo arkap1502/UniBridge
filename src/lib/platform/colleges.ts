@@ -39,7 +39,7 @@ export type PlatformOverview = {
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /** College IDs are unguessable and unique; a college never chooses its own code. */
-async function issueCollegeCode(): Promise<string> {
+export async function issueCollegeCode(): Promise<string> {
   for (let attempt = 0; attempt < 8; attempt += 1) {
     let code = "COL-";
     for (let index = 0; index < 6; index += 1) {

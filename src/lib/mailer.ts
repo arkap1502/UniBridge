@@ -138,6 +138,20 @@ export async function sendSecurityAlertEmail(to: string, event: string, detail: 
   });
 }
 
+export async function sendAdminInviteEmail(
+  to: string,
+  fullName: string,
+  role: string,
+  url: string,
+): Promise<void> {
+  const roleLabel = role === "PLATFORM_ADMIN" ? "platform super admin" : "college admin";
+  await send({
+    to,
+    subject: "You are invited to the UniBridge admin portal",
+    text: `Hello ${fullName},\n\nYou have been invited to work as a ${roleLabel} on UniBridge. Open this link to choose your password. It expires in 72 hours and works once.\n\n${url}\n\nAfter you set your password, sign in at ${env.appUrl}/admin/login and add two-step sign-in. Nobody at UniBridge will ever ask you for your password.\n\nIf you were not expecting this invitation, you can ignore this message.`,
+  });
+}
+
 export async function sendAccountExistsNotice(to: string): Promise<void> {
   await send({
     to,

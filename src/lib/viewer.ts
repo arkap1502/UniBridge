@@ -16,6 +16,7 @@ const PREVIEW_ROLE_COOKIE = "ub.preview.role";
  */
 const previewStudent: AuthContext = {
   sessionId: "preview",
+  verifiedAt: null,
   user: {
     id: "preview",
     email: "riya.sharma@example.edu",
@@ -46,6 +47,7 @@ const previewStudent: AuthContext = {
 /** Matching stand-in for the college side of the design preview. */
 const previewStaff: AuthContext = {
   sessionId: "preview",
+  verifiedAt: null,
   user: {
     id: "preview",
     email: "ananya.bose@example.edu",

@@ -36,6 +36,21 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Admin portal: a cheap cookie check here, with the real role and second-factor
+  // checks in the server layout and every API route.
+  const adminPublic = pathname === "/admin/login" || pathname.startsWith("/admin/invite/");
+  if (
+    !authBypass &&
+    pathname.startsWith("/admin") &&
+    !adminPublic &&
+    !request.cookies.get(sessionCookie)
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/admin/login";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("content-security-policy", csp);

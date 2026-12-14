@@ -16,6 +16,7 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "node --env-file-if-exists=.env prisma/seed.ts",
+    "admin:bootstrap": "node --env-file-if-exists=.env scripts/bootstrap-admin.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

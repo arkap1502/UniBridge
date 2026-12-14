@@ -57,12 +57,13 @@ model User {
   updatedAt       DateTime  @updatedAt @map("updated_at")
   deletedAt       DateTime? @map("deleted_at")
 
-  staff         CollegeStaff?
-  student       Student?
-  sessions      Session[]
-  emailTokens   EmailToken[]
-  auditLogs     AuditLog[]
-  notifications Notification[]
+  staff          CollegeStaff?
+  student        Student?
+  sessions       Session[]
+  emailTokens    EmailToken[]
+  auditLogs      AuditLog[]
+  notifications  Notification[]
+  trustedDevices TrustedDevice[]
 
   @@map("users")
 }
@@ -134,6 +135,8 @@ model Session {
   createdAt  DateTime @default(now()) @map("created_at")
   lastSeenAt DateTime @default(now()) @map("last_seen_at")
   expiresAt  DateTime @map("expires_at")
+  /** Last strong check (password plus second factor or a trusted device). */
+  verifiedAt DateTime? @map("verified_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -171,6 +174,9 @@ model AuditLog {
   action    String
   outcome   String?
   target    String?
+  /** Set for entries an administrator made inside one college, so a college
+   *  admin can read their own trail without seeing another college's. */
+  collegeId String?  @map("college_id")
   ip        String?
   userAgent String?  @map("user_agent")
   detail    String?
@@ -179,7 +185,60 @@ model AuditLog {
   actor User? @relation(fields: [actorId], references: [id])
 
   @@index([action, createdAt])
+  @@index([collegeId, createdAt])
   @@map("audit_logs")
+}
+
+/// A device that passed a second factor and may skip it on the next sign-in.
+/// Only the SHA-256 hash of the browser value is stored.
+model TrustedDevice {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  tokenHash  String    @unique @map("token_hash")
+  label      String?
+  ip         String?
+  userAgent  String?   @map("user_agent")
+  lastUsedAt DateTime  @default(now()) @map("last_used_at")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("trusted_devices")
+}
+
+/// A one-time invitation to work as an administrator. The account is only
+/// created when the invited person sets a password from the link.
+model AdminInvite {
+  id         String    @id @default(uuid())
+  email      String
+  fullName   String    @map("full_name")
+  staffId    String?   @map("staff_id")
+  role       String
+  collegeId  String?   @map("college_id")
+  tokenHash  String    @unique @map("token_hash")
+  invitedBy  String?   @map("invited_by")
+  expiresAt  DateTime  @map("expires_at")
+  acceptedAt DateTime? @map("accepted_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([email, acceptedAt])
+  @@index([collegeId, createdAt])
+  @@map("admin_invites")
+}
+
+/// Platform-wide switches the super admin owns. A missing row means the
+/// default, so the platform keeps working before the first change.
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
 }
 
 /* ------------------------------------------------------------ daily tests */

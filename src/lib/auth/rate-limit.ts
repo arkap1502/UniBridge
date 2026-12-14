@@ -96,6 +96,14 @@ export const LIMITS = {
   collegeWrite: { limit: 40, windowMs: 60 * 1000 },
   collegeSearch: { limit: 30, windowMs: 60 * 1000 },
   staffInvite: { limit: 10, windowMs: 60 * 60 * 1000 },
+  /** Admin portal: reads, writes, sign-in attempts and invitations. */
+  adminRead: { limit: 200, windowMs: 60 * 1000 },
+  adminWrite: { limit: 60, windowMs: 60 * 1000 },
+  adminLoginPerEmail: { limit: 10, windowMs: 15 * 60 * 1000 },
+  adminInvite: { limit: 20, windowMs: 60 * 60 * 1000 },
+  adminInviteAccept: { limit: 10, windowMs: 60 * 60 * 1000 },
+  /** Step-up: a wrong code must not be guessable at speed. */
+  adminStepUp: { limit: 8, windowMs: 10 * 60 * 1000 },
   /** Meetings: the room polls for peers and signalling about once a second. */
   meetingPoll: { limit: 300, windowMs: 60 * 1000 },
   meetingWrite: { limit: 120, windowMs: 60 * 1000 },

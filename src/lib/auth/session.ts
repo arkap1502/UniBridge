@@ -33,6 +33,8 @@ export type CollegeSummary = {
 
 export type AuthContext = {
   sessionId: string;
+  /** When this session last passed a strong check (second factor or device). */
+  verifiedAt: Date | null;
   user: {
     id: string;
     email: string;
@@ -69,7 +71,11 @@ function cookieOptions(maxAgeSeconds: number) {
  * Creates a fresh server-side session. Only the SHA-256 hash of the token is
  * stored, so a database leak cannot be replayed as a live session.
  */
-export async function createSession(userId: string, meta: SessionMeta): Promise<void> {
+export async function createSession(
+  userId: string,
+  meta: SessionMeta,
+  options: { verifiedAt?: Date } = {},
+): Promise<void> {
   const token = randomToken(32);
   await prisma.session.create({
     data: {
@@ -78,6 +84,7 @@ export async function createSession(userId: string, meta: SessionMeta): Promise<
       ip: meta.ip,
       userAgent: meta.userAgent?.slice(0, 255) ?? null,
       expiresAt: new Date(Date.now() + ABSOLUTE_TIMEOUT_MS),
+      verifiedAt: options.verifiedAt ?? null,
     },
   });
 
@@ -94,6 +101,14 @@ export async function dropPresentedSession(): Promise<void> {
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return;
   await prisma.session.deleteMany({ where: { tokenHash: sha256(token) } });
+}
+
+/** Records a fresh second-factor check on this session (step-up). */
+export async function markSessionVerified(sessionId: string): Promise<void> {
+  await prisma.session.update({
+    where: { id: sessionId },
+    data: { verifiedAt: new Date() },
+  });
 }
 
 export async function destroySession(): Promise<void> {
@@ -132,6 +147,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
       id: true,
       lastSeenAt: true,
       expiresAt: true,
+      verifiedAt: true,
       user: {
         select: {
           id: true,
@@ -184,6 +200,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
 
   return {
     sessionId: session.id,
+    verifiedAt: session.verifiedAt,
     user: {
       id: user.id,
       email: user.email,

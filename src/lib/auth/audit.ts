@@ -7,6 +7,8 @@ type AuditInput = {
   outcome: "SUCCESS" | "FAILURE";
   actorId?: string | null;
   target?: string | null;
+  /** College scope, so a college admin reads only their own trail. */
+  collegeId?: string | null;
   ip?: string | null;
   userAgent?: string | null;
   detail?: string | null;
@@ -24,6 +26,7 @@ export async function recordAudit(input: AuditInput): Promise<void> {
         outcome: input.outcome,
         actorId: input.actorId ?? null,
         target: input.target?.slice(0, 200) ?? null,
+        collegeId: input.collegeId ?? null,
         ip: input.ip?.slice(0, 64) ?? null,
         userAgent: input.userAgent?.slice(0, 255) ?? null,
         detail: input.detail?.slice(0, 500) ?? null,
