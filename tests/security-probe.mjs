@@ -300,9 +300,11 @@ record("staff login works", staffLogin.status === 200, `status ${staffLogin.stat
     `${verify.status}/${afterVerify.status}`,
   );
 
-  // The ticket is a bearer value, so it must work exactly once. A code from the
-  // next time step is valid, which isolates the ticket check from the code check.
-  const reused = await call(student, "/api/v1/auth/mfa/verify", {
+  // The ticket is a bearer value, so it must work exactly once. A fresh cookie
+  // jar proves the check does not depend on already holding the session, and the
+  // next time step isolates the ticket check from the TOTP one-time claim.
+  const attacker = newJar();
+  const reused = await call(attacker, "/api/v1/auth/mfa/verify", {
     method: "POST",
     body: { challengeToken: challenge, code: totp(secret, 1) },
   });
@@ -310,6 +312,12 @@ record("staff login works", staffLogin.status === 200, `status ${staffLogin.stat
     "a used sign-in ticket cannot be replayed",
     reused.status === 401 && reused.json?.error?.code === "MFA_CHALLENGE_USED",
     `${reused.status} ${reused.json?.error?.code}`,
+  );
+  const noSession = await call(attacker, "/api/v1/student/profile");
+  record(
+    "the replayed ticket opened no session",
+    noSession.status === 401,
+    `status ${noSession.status}`,
   );
 
   const disable = await call(student, "/api/v1/auth/mfa/disable", {

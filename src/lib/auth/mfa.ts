@@ -12,6 +12,8 @@ import {
   decodeChallenge,
   encodeChallenge,
   isChallengeExpired,
+  MFA_CHALLENGE_CLAIM_MS,
+  MFA_CHALLENGE_TTL_SECONDS,
   type ChallengePayload,
   type MfaPurpose,
 } from "@/lib/auth/mfa-ticket";
@@ -36,8 +38,6 @@ export const PRIVILEGED_ROLES = [
   "PLACEMENT",
   "LIBRARIAN",
 ] as const;
-
-export const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
 
 export type { MfaPurpose };
 
@@ -89,9 +89,9 @@ export async function claimMfaChallenge(token: string): Promise<void> {
   const claim = await consumeRateLimit(
     `mfa:challenge:${sha256(token)}`,
     1,
-    // A little longer than the ticket itself, so the counter never resets while
-    // the ticket could still pass its expiry check.
-    MFA_CHALLENGE_TTL_SECONDS * 2,
+    // Double the ticket lifetime, in milliseconds, so the counter cannot reset
+    // while the ticket can still pass its expiry check.
+    MFA_CHALLENGE_CLAIM_MS,
   );
   if (!claim.allowed) {
     throw new ApiError(

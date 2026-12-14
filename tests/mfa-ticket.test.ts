@@ -4,6 +4,8 @@ import {
   decodeChallenge,
   encodeChallenge,
   isChallengeExpired,
+  MFA_CHALLENGE_CLAIM_MS,
+  MFA_CHALLENGE_TTL_MS,
   type ChallengePayload,
 } from "@/lib/auth/mfa-ticket";
 
@@ -52,5 +54,12 @@ describe("MFA challenge ticket payload", () => {
     const ticket: ChallengePayload = { u: "user-1", p: "enroll", e: 1_700_000_000 };
     expect(isChallengeExpired(ticket, 1_700_000_000_000)).toBe(false);
     expect(isChallengeExpired(ticket, 1_700_000_000_001)).toBe(true);
+  });
+
+  it("keeps the one-time claim counter alive after the ticket itself expires", () => {
+    // Regression: the claim window was passed in seconds, so it reset after one
+    // second and a used ticket could sign in again.
+    expect(MFA_CHALLENGE_CLAIM_MS).toBeGreaterThan(MFA_CHALLENGE_TTL_MS);
+    expect(MFA_CHALLENGE_CLAIM_MS).toBe(10 * 60 * 1000);
   });
 });

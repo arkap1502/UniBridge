@@ -9,7 +9,7 @@ Reference models: OWASP Top 10 (2021), OWASP API Security Top 10 (2023), OWASP A
 | Severity | Found | Fixed | Open |
 |---|---|---|---|
 | Critical | 0 | 0 | 0 |
-| High | 3 | 3 | 0 |
+| High | 4 | 4 | 0 |
 | Medium | 12 | 11 | 1 |
 | Low | 4 | 3 | 0 |
 | Informational | 6 | 0 | 6 |
@@ -44,6 +44,15 @@ The open medium item is a dependency upgrade that needs a breaking major version
 - **Verified by:** absence of any MFA code, schema field or challenge in the repository before this change.
 - **Fix:** TOTP (RFC 6238, SHA-1, 6 digits, 30 s) with eight single-use recovery codes. Codes and tickets are short-lived; recovery-code hashes are keyed with `SESSION_SECRET` (F-13). Enforced for `COLLEGE_ADMIN`, `PLATFORM_ADMIN`, `PLACEMENT` and `LIBRARIAN` when `MFA_ENFORCED` is on (default: on in production, off in development). The flow is: password → short-lived signed ticket → code → session. A privileged account without MFA is sent to a one-time enrolment page and gets no session until one valid code is entered.
 - **Retest:** unit tests reproduce the RFC 6238 vectors; the live probe enrolled an account, saw `mfaRequired: true` with no session cookie, rejected `000000`, accepted the live code, opened a session, refused to replay the ticket, and turned MFA off again.
+
+### F-20 — The one-time MFA ticket claim expired after one second
+
+- **Where:** `src/lib/auth/mfa.ts`, `claimMfaChallenge`, which passed `MFA_CHALLENGE_TTL_SECONDS * 2` to a limiter whose third argument is milliseconds.
+- **What:** the claim counter therefore had a one-second window instead of ten minutes. Two sign-ins with the same signed ticket, one second apart, were both accepted. This was found while retesting the ticket-replay fix: the probe replayed a used ticket from a cookie-less jar and received a session.
+- **Impact:** a ticket copied from a log, proxy or shared URL could start a second session after the real owner had already used it — a sign-in replay, the exact issue the claim was meant to close. The ticket still needs a valid TOTP code or recovery code, so it is not a passwordless bypass.
+- **Verified by:** three sequential `mfa/verify` calls (valid, then the same ticket one step later, then a third) returned `200`, `200`, `401`; the counter row showed a reset window started at the second call.
+- **Fix:** the claim lifetime is now `MFA_CHALLENGE_CLAIM_MS = 2 × ticket lifetime` in milliseconds, exported from `src/lib/auth/mfa-ticket.ts` with a regression test asserting it is larger than the ticket lifetime.
+- **Retest:** the probe now replays a used ticket from a fresh cookie jar; it gets `401 MFA_CHALLENGE_USED` and the jar cannot read `/api/v1/student/profile` afterwards.
 
 ## 3. Medium findings
 
@@ -162,7 +171,7 @@ After five wrong passwords the message changed to “Too many wrong passwords”
 | IDOR / college scope | Foreign or random record IDs return `404` for both student and staff routes; service queries always join `collegeId` or `userId`. Checked meetings, books/loans/holds/resources, videos, applications and PDFs, privacy sessions and platform audit |
 | Session security | HttpOnly cookie, hashed token in `sessions`, 30 min idle, 12 h absolute, rotation at login and after MFA |
 | Brute force | Per-IP, per-college, per-account delays; no permanent lockout; alert on threshold; verified in probe |
-| MFA | RFC 6238 TOTP, one-time ticket claims, per-step code claims, HMAC-keyed recovery codes, privileged-role enforcement |
+| MFA | RFC 6238 TOTP, one-time ticket claims with a lifetime longer than the ticket, per-step code claims, HMAC-keyed recovery codes, privileged-role enforcement |
 | Security headers | CSP with nonce (request header read by Next, `force-dynamic` layout so the nonce is applied), `nosniff`, `DENY`, referrer policy, permissions policy, COOP/CORP, HSTS in production |
 | Open redirect | Login returns a fixed `/dashboard`; no redirect parameter is read |
 | SSRF | The server never fetches a user-supplied URL; links are rendered only when `https` |
@@ -176,10 +185,10 @@ After five wrong passwords the message changed to “Too many wrong passwords”
 
 - Manual code review of every `src/app/api/**/route.ts`, the auth library, middleware, Prisma schema and migrations.
 - Scripted route audit for CSRF and guard coverage (102 routes).
-- `npx tsc --noEmit`, `npx vitest run` (57 tests across 5 files), `npm run build`.
+- `npx tsc --noEmit`, `npx vitest run` (58 tests across 5 files), `npm run build`.
 - `npm audit --omit=dev`.
 - `git grep` and `git log` for secrets.
-- A live HTTP probe against the local dev server: `tests/security-probe.mjs`, using the seeded demo accounts only.
+- A live HTTP probe against the local dev server: `tests/security-probe.mjs`, using the seeded demo accounts only. **Final run: 23/23 checks passed** (headers, anonymous access, no-lockout back-off, session rotation, CSRF, IDOR, role walls, registration enumeration, MFA enrolment/challenge/replay/no-session).
 - Browser check of `/security` at 390 px width.
 
 Not run: OWASP ZAP, Semgrep, load testing, PostgreSQL permission review with a second role, malware scanning. They need tools or infrastructure that are not in this repository.
@@ -189,7 +198,7 @@ Not run: OWASP ZAP, Semgrep, load testing, PostgreSQL permission review with a s
 1. Dependency advisories above.
 2. No CAPTCHA and no edge WAF.
 3. MFA is enforced only when `MFA_ENFORCED` is set; development runs without it.
-4. Password-change and global sign-out endpoints are code-complete but not exercised end to end in this run.
+4. Password-change and global sign-out endpoints are code-complete, CSRF-guarded and audited, but were not exercised end to end here, to avoid rotating the demo student's known password. Test them against a disposable staging account.
 5. Operator alerting needs `SECURITY_ALERT_EMAIL` set and a monitored mailbox; until then alerts stay in the server log.
 6. Backups, key rotation, TLS termination and proxy header hygiene are deployment responsibilities.
 
@@ -214,7 +223,7 @@ npm install
 npm run db:migrate
 npm run db:seed
 npm run dev            # http://localhost:3000
-npm test               # 57 unit tests
+npm test               # 58 unit tests
 npx tsc --noEmit
 npm run build
 

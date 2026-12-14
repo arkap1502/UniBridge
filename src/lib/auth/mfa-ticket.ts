@@ -9,6 +9,15 @@ export type MfaPurpose = "verify" | "enroll";
 
 export type ChallengePayload = { u: string; p: MfaPurpose; e: number };
 
+/** Ticket lifetime, and the claim counter lifetime, both in milliseconds. */
+export const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
+export const MFA_CHALLENGE_TTL_MS = MFA_CHALLENGE_TTL_SECONDS * 1000;
+/**
+ * The claim counter must outlive the ticket, or it resets while the ticket can
+ * still pass its expiry check and the replay window re-opens.
+ */
+export const MFA_CHALLENGE_CLAIM_MS = MFA_CHALLENGE_TTL_MS * 2;
+
 const MAX_USER_ID = 64;
 
 export function encodeChallenge(payload: ChallengePayload): string {
