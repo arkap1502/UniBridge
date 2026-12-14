@@ -111,7 +111,20 @@ export async function inviteStaff(
 
   const token = await issueEmailToken(user.id, "RESET_PASSWORD");
   const url = `${env.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
-  await sendPasswordResetEmail(input.email, url);
+
+  try {
+    await sendPasswordResetEmail(input.email, url);
+  } catch (error) {
+    // No half-made account: remove the invite if the link cannot be delivered,
+    // so the admin can retry with a clean state.
+    await prisma.user.delete({ where: { id: user.id } }).catch(() => undefined);
+    console.error("[staff] invite email failed", error);
+    throw new ApiError(
+      502,
+      "EMAIL_DELIVERY_FAILED",
+      "The invitation email could not be sent, so the account was not created. Try again.",
+    );
+  }
 
   await recordAudit({
     action: "college.staff.invited",

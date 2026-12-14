@@ -14,12 +14,17 @@ import {
 import { LIMITS, consumeRateLimit } from "@/lib/auth/rate-limit";
 import { recordAudit } from "@/lib/auth/audit";
 import { issueEmailToken } from "@/lib/auth/tokens";
-import { sendAccountExistsNotice, sendVerificationEmail } from "@/lib/mailer";
+import { assertMailConfigured, sendAccountExistsNotice, sendVerificationEmail } from "@/lib/mailer";
 import type { CollegeRegisterInput, StudentRegisterInput } from "@/lib/validation/auth";
 
 export type RegisterResult = {
   /** Development only: lets the UI open the emailed link without a mail server. */
   devVerificationUrl: string | null;
+  /**
+   * True only when the mail provider accepted the message. The account is
+   * created either way, so the UI can say plainly that the email did not send.
+   */
+  emailSent: boolean;
 };
 
 function fieldError(field: string, message: string): ApiError {
@@ -67,11 +72,29 @@ async function resolveCollegeForStudent(code: string) {
   return existing;
 }
 
-async function startVerification(userId: string, email: string, fullName: string): Promise<string> {
+async function startVerification(
+  userId: string,
+  email: string,
+  fullName: string,
+): Promise<{ url: string; emailSent: boolean }> {
   const token = await issueEmailToken(userId, "VERIFY_EMAIL");
   const url = `${env.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
-  await sendVerificationEmail(email, fullName, url);
-  return url;
+
+  try {
+    await sendVerificationEmail(email, fullName, url);
+    return { url, emailSent: true };
+  } catch (error) {
+    // The account exists and the link is valid; only delivery failed. Say so
+    // instead of showing a false "check your email" message.
+    await recordAudit({
+      action: "auth.email.verification_failed",
+      outcome: "FAILURE",
+      actorId: userId,
+      target: "VERIFY_EMAIL",
+      detail: error instanceof Error ? error.message.slice(0, 200) : null,
+    });
+    return { url, emailSent: false };
+  }
 }
 
 export async function registerStudent(
@@ -79,6 +102,8 @@ export async function registerStudent(
   ip: string,
 ): Promise<RegisterResult> {
   await guardRegistration(ip);
+  // Fail before an account is created if this server cannot send the link.
+  assertMailConfigured();
   await assertStrongPassword(input.password, {
     email: input.email,
     memberId: input.studentId,
@@ -97,7 +122,7 @@ export async function registerStudent(
       outcome: "FAILURE",
       ip,
     });
-    return { devVerificationUrl: null };
+    return { devVerificationUrl: null, emailSent: false };
   }
 
   // Same non-enumeration rule as the email above: a taken Student ID gets the
@@ -114,7 +139,7 @@ export async function registerStudent(
       target: college.code,
       ip,
     });
-    return { devVerificationUrl: null };
+    return { devVerificationUrl: null, emailSent: false };
   }
 
   const passwordHash = await hashPassword(input.password);
@@ -157,7 +182,7 @@ export async function registerStudent(
     throw error;
   }
 
-  const verificationUrl = await startVerification(user.id, input.email, input.fullName);
+  const verification = await startVerification(user.id, input.email, input.fullName);
   await recordAudit({
     action: "auth.register.student",
     outcome: "SUCCESS",
@@ -166,7 +191,10 @@ export async function registerStudent(
     ip,
   });
 
-  return { devVerificationUrl: env.devLinkPreview ? verificationUrl : null };
+  return {
+    devVerificationUrl: env.devLinkPreview ? verification.url : null,
+    emailSent: verification.emailSent,
+  };
 }
 
 export async function registerCollege(
@@ -174,6 +202,7 @@ export async function registerCollege(
   ip: string,
 ): Promise<RegisterResult> {
   await guardRegistration(ip);
+  assertMailConfigured();
   await assertStrongPassword(input.password, {
     email: input.officialEmail,
     memberId: input.staffId,
@@ -187,7 +216,7 @@ export async function registerCollege(
   if (existingCollege || existingUser) {
     await sendAccountExistsNotice(input.officialEmail);
     await recordAudit({ action: "auth.register.college.duplicate_email", outcome: "FAILURE", ip });
-    return { devVerificationUrl: null };
+    return { devVerificationUrl: null, emailSent: false };
   }
 
   const passwordHash = await hashPassword(input.password);
@@ -242,7 +271,7 @@ export async function registerCollege(
     throw error;
   }
 
-  const verificationUrl = await startVerification(user.id, input.officialEmail, input.contactPerson);
+  const verification = await startVerification(user.id, input.officialEmail, input.contactPerson);
   await recordAudit({
     action: "auth.register.college",
     outcome: "SUCCESS",
@@ -251,5 +280,8 @@ export async function registerCollege(
     ip,
   });
 
-  return { devVerificationUrl: env.devLinkPreview ? verificationUrl : null };
+  return {
+    devVerificationUrl: env.devLinkPreview ? verification.url : null,
+    emailSent: verification.emailSent,
+  };
 }

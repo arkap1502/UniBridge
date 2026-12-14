@@ -7,7 +7,12 @@ import { LIMITS, consumeRateLimit } from "@/lib/auth/rate-limit";
 import { recordAudit } from "@/lib/auth/audit";
 import { checkPasswordPolicy, hashPassword, isBreachedPassword } from "@/lib/auth/password";
 import { consumeEmailToken, issueEmailToken } from "@/lib/auth/tokens";
-import { sendPasswordChangedEmail, sendPasswordResetEmail } from "@/lib/mailer";
+import {
+  assertMailConfigured,
+  MailDeliveryError,
+  sendPasswordChangedEmail,
+  sendPasswordResetEmail,
+} from "@/lib/mailer";
 import { sha256 } from "@/lib/crypto";
 
 /**
@@ -24,6 +29,10 @@ export async function requestPasswordReset(
   );
   if (!limit.allowed) throw tooManyRequests(limit.retryAfterSeconds);
 
+  // Checked before the lookup, so the answer cannot reveal whether the address
+  // exists on a server that cannot send mail at all.
+  assertMailConfigured();
+
   const user = await prisma.user.findFirst({ where: { email, deletedAt: null } });
   if (!user) {
     await recordAudit({ action: "auth.password.forgot", outcome: "FAILURE", ip: meta.ip });
@@ -32,7 +41,26 @@ export async function requestPasswordReset(
 
   const token = await issueEmailToken(user.id, "RESET_PASSWORD");
   const url = `${env.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
-  await sendPasswordResetEmail(user.email, url);
+
+  try {
+    await sendPasswordResetEmail(user.email, url);
+  } catch (error) {
+    // The token stays unused; the user can request again once mail recovers.
+    await recordAudit({
+      action: "auth.password.forgot_failed",
+      outcome: "FAILURE",
+      actorId: user.id,
+      ip: meta.ip,
+    });
+    throw new ApiError(
+      502,
+      "EMAIL_DELIVERY_FAILED",
+      error instanceof MailDeliveryError
+        ? "We could not send the reset email right now. Try again in a few minutes."
+        : "We could not send the reset email right now. Try again in a few minutes.",
+    );
+  }
+
   await recordAudit({
     action: "auth.password.forgot",
     outcome: "SUCCESS",

@@ -7,7 +7,7 @@ import { ApiError, tooManyRequests } from "@/lib/http";
 import { LIMITS, consumeRateLimit } from "@/lib/auth/rate-limit";
 import { recordAudit } from "@/lib/auth/audit";
 import { consumeEmailToken, issueEmailToken } from "@/lib/auth/tokens";
-import { sendVerificationEmail } from "@/lib/mailer";
+import { assertMailConfigured, MailDeliveryError, sendVerificationEmail } from "@/lib/mailer";
 
 /**
  * Email verification is what turns a PENDING account into an ACTIVE one.
@@ -84,6 +84,9 @@ export async function resendVerification(
   );
   if (!addressLimit.allowed) throw tooManyRequests(addressLimit.retryAfterSeconds);
 
+  // A deployment with no working mail must say so, not claim a send.
+  assertMailConfigured();
+
   const user = await prisma.user.findFirst({
     where: { email, deletedAt: null },
     include: { student: true, staff: true },
@@ -103,7 +106,25 @@ export async function resendVerification(
   const token = await issueEmailToken(user.id, "VERIFY_EMAIL");
   const url = `${env.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
   const fullName = user.student?.fullName ?? user.staff?.fullName ?? "there";
-  await sendVerificationEmail(user.email, fullName, url);
+
+  try {
+    await sendVerificationEmail(user.email, fullName, url);
+  } catch (error) {
+    await recordAudit({
+      action: "auth.email.resend_failed",
+      outcome: "FAILURE",
+      actorId: user.id,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+    throw new ApiError(
+      502,
+      "EMAIL_DELIVERY_FAILED",
+      error instanceof MailDeliveryError
+        ? "We could not send the email right now. Try again in a few minutes."
+        : "We could not send the email right now. Try again in a few minutes.",
+    );
+  }
 
   await recordAudit({
     action: "auth.email.resend",

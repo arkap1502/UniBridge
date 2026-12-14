@@ -19,20 +19,49 @@ function readSmtpPort(): number {
   return Number.isInteger(value) && value > 0 && value < 65536 ? value : 587;
 }
 
+/**
+ * `MAIL_FROM` wins; `EMAIL_FROM` is accepted as an alias. A placeholder that
+ * still contains the literal `SMTP_USER` takes the configured Gmail address, so
+ * a deployment needs to set the address in one place only.
+ */
+function readMailFrom(smtpUser: string | null): string {
+  const value = process.env.MAIL_FROM ?? process.env.EMAIL_FROM;
+  const raw = value && value.trim().length > 0 ? value.trim() : "";
+  if (!raw) {
+    return smtpUser ? `UniBridge <${smtpUser}>` : "UniBridge <no-reply@unibridge.local>";
+  }
+  if (raw.includes("SMTP_USER")) {
+    return smtpUser
+      ? raw.replaceAll("SMTP_USER", smtpUser)
+      : "UniBridge <no-reply@unibridge.local>";
+  }
+  return raw;
+}
+
+function readText(name: string): string | null {
+  const value = process.env[name];
+  return value && value.trim().length > 0 ? value.trim() : null;
+}
+
+const smtpUser = readText("SMTP_USER");
+
+const smtpPort = readSmtpPort();
+
 export const env = {
   isProd,
   appUrl: (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, ""),
   sessionSecret: readSecret(),
   mailTransport: process.env.MAIL_TRANSPORT ?? "console",
-  mailFrom: process.env.MAIL_FROM ?? "UniBridge <no-reply@unibridge.local>",
+  mailFrom: readMailFrom(smtpUser),
   /** Set when MAIL_TRANSPORT=resend. */
   resendApiKey: process.env.RESEND_API_KEY ?? null,
   /** Set when MAIL_TRANSPORT=smtp. Auth is optional for local relays. */
-  smtpHost: process.env.SMTP_HOST ?? null,
-  smtpPort: readSmtpPort(),
-  smtpSecure: process.env.SMTP_SECURE === "true",
-  smtpUser: process.env.SMTP_USER ?? null,
-  smtpPass: process.env.SMTP_PASS ?? null,
+  smtpHost: readText("SMTP_HOST"),
+  smtpPort,
+  smtpSecure: process.env.SMTP_SECURE === "true" || smtpPort === 465,
+  smtpUser,
+  /** Google shows app passwords in groups of four; the spaces are not part of it. */
+  smtpPass: readText("SMTP_PASS")?.replace(/\s+/g, "") ?? null,
   /**
    * Surfaces email links in the API response instead of sending mail. Off by
    * default and must be switched on with DEV_LINK_PREVIEW=true: a staging copy

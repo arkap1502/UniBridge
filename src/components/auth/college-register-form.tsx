@@ -67,7 +67,10 @@ export function CollegeRegisterForm() {
   const [errors, setErrors] = useState<Partial<Record<keyof Values, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [done, setDone] = useState<{ devVerificationUrl: string | null } | null>(null);
+  const [done, setDone] = useState<{
+    devVerificationUrl: string | null;
+    emailSent: boolean;
+  } | null>(null);
 
   function update<K extends keyof Values>(key: K, value: string) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -93,7 +96,7 @@ export function CollegeRegisterForm() {
     setErrors({});
 
     try {
-      const result = await postJson<{ devVerificationUrl: string | null }>(
+      const result = await postJson<{ devVerificationUrl: string | null; emailSent: boolean }>(
         "/api/v1/auth/register/college",
         {
           ...values,
@@ -118,25 +121,36 @@ export function CollegeRegisterForm() {
   if (done) {
     return (
       <div className="space-y-4">
-        <div className="flex items-start gap-3 rounded-xl border border-teal/25 bg-teal-tint px-4 py-3.5">
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal/15 text-teal-deep">
-            <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3.5 w-3.5">
-              <path
-                d="M8 1.8l5 2v4.1c0 3-2.1 5.1-5 6.3-2.9-1.2-5-3.3-5-6.3V3.8l5-2z"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-              />
-            </svg>
-          </span>
-          <div className="text-[13px] leading-relaxed text-teal-deep">
-            <p className="font-semibold">Your college is in review</p>
-            <p>
-              Verify {values.officialEmail} from the link we sent, then our team checks your
-              affiliation details before activation.
-            </p>
+        {done.emailSent ? (
+          <div className="flex items-start gap-3 rounded-xl border border-teal/25 bg-teal-tint px-4 py-3.5">
+            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal/15 text-teal-deep">
+              <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3.5 w-3.5">
+                <path
+                  d="M8 1.8l5 2v4.1c0 3-2.1 5.1-5 6.3-2.9-1.2-5-3.3-5-6.3V3.8l5-2z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                />
+              </svg>
+            </span>
+            <div className="text-[13px] leading-relaxed text-teal-deep">
+              <p className="font-semibold">Your college is in review</p>
+              <p>
+                We sent a verification link to {values.officialEmail}, then our team checks your
+                affiliation details before activation.
+              </p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <Alert tone="error">
+            <span className="font-semibold">Your college was registered, but the verification
+            email did not send.</span>{" "}
+            <a href="/verify-email/resend" className="font-semibold underline">
+              Request a new link
+            </a>{" "}
+            in a few minutes. If it keeps failing, contact the UniBridge team.
+          </Alert>
+        )}
 
         <ul className="space-y-2 text-[13px] text-slate-ink">
           <li>1. Verify the official college email.</li>

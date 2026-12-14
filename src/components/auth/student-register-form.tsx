@@ -55,7 +55,10 @@ export function StudentRegisterForm() {
   const [errors, setErrors] = useState<Partial<Record<keyof Values, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [done, setDone] = useState<{ devVerificationUrl: string | null } | null>(null);
+  const [done, setDone] = useState<{
+    devVerificationUrl: string | null;
+    emailSent: boolean;
+  } | null>(null);
 
   function update<K extends keyof Values>(key: K, value: string) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -81,7 +84,7 @@ export function StudentRegisterForm() {
     setErrors({});
 
     try {
-      const result = await postJson<{ devVerificationUrl: string | null }>(
+      const result = await postJson<{ devVerificationUrl: string | null; emailSent: boolean }>(
         "/api/v1/auth/register/student",
         {
           ...values,
@@ -111,27 +114,39 @@ export function StudentRegisterForm() {
   if (done) {
     return (
       <div className="space-y-4">
-        <div className="flex items-start gap-3 rounded-xl border border-positive/25 bg-[#f0fdf4] px-4 py-3.5">
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-positive/15 text-positive">
-            <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3.5 w-3.5">
-              <path
-                d="M3.2 8.4l3 3L12.8 4.8"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
-          <div className="text-[13px] leading-relaxed text-[#166534]">
-            <p className="font-semibold">Check your college email</p>
-            <p>
-              If <span className="font-semibold">{values.email}</span> can be used, a verification
-              link is on its way. It expires in 30 minutes and opens once.
-            </p>
+        {done.emailSent ? (
+          <div className="flex items-start gap-3 rounded-xl border border-positive/25 bg-[#f0fdf4] px-4 py-3.5">
+            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-positive/15 text-positive">
+              <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3.5 w-3.5">
+                <path
+                  d="M3.2 8.4l3 3L12.8 4.8"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            <div className="text-[13px] leading-relaxed text-[#166534]">
+              <p className="font-semibold">Check your college email</p>
+              <p>
+                We sent a verification link to{" "}
+                <span className="font-semibold">{values.email}</span>. It expires in 30 minutes
+                and opens once.
+              </p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <Alert tone="error">
+            <span className="font-semibold">Your account was created, but the verification email
+            did not send.</span>{" "}
+            <a href="/verify-email/resend" className="font-semibold underline">
+              Request a new link
+            </a>{" "}
+            in a few minutes. If it keeps failing, contact the UniBridge team.
+          </Alert>
+        )}
 
         <ul className="space-y-2 text-[13px] text-slate-ink">
           <li>1. Verify your email from the link we sent.</li>

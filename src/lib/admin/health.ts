@@ -2,6 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
+import { mailStatus } from "@/lib/mailer";
 
 export type HealthItem = {
   key: string;
@@ -78,12 +79,11 @@ export async function getSystemHealth(): Promise<SystemHealth> {
       {
         key: "mail",
         label: "Email delivery",
-        status: env.mailTransport === "console" ? "warn" : "ok",
-        value: env.mailTransport,
-        hint:
-          env.mailTransport === "console"
-            ? "Messages print to the server log and are not delivered."
-            : `Links use ${env.appUrl}.`,
+        status: mailStatus().configured ? "ok" : "down",
+        value: mailStatus().configured ? mailStatus().transport : "Not configured",
+        hint: mailStatus().configured
+          ? `Sender ${env.mailFrom}. Links use ${env.appUrl}.`
+          : (mailStatus().reason ?? "Email cannot be sent."),
       },
       {
         key: "alerts",

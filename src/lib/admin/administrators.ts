@@ -219,7 +219,21 @@ export async function inviteAdministrator(
   });
 
   const url = `${env.appUrl}/admin/invite/${encodeURIComponent(raw)}`;
-  await sendAdminInviteEmail(input.email, input.fullName, input.role, url);
+
+  try {
+    await sendAdminInviteEmail(input.email, input.fullName, input.role, url);
+  } catch (error) {
+    // The link is useless if it never arrives. Revoke it and report the truth.
+    await prisma.adminInvite
+      .update({ where: { id: invite.id }, data: { revokedAt: new Date() } })
+      .catch(() => undefined);
+    console.error("[admin] invite email failed", error);
+    throw new ApiError(
+      502,
+      "EMAIL_DELIVERY_FAILED",
+      "The invitation email could not be sent, so no invitation is open. Try again.",
+    );
+  }
 
   await recordAudit({
     action: "admin.invite.created",
