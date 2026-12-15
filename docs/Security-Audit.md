@@ -26,6 +26,7 @@ The open medium item is a dependency upgrade that needs a breaking major version
 - **Verified by:** the code path and a probe request with `collegeId: "ZZ-NOT-REAL"`, which returned `201` and created a college before the fix.
 - **Fix:** registration now requires a college row with `status = ACTIVE`. Unknown and not-yet-approved codes get the same `422` field error.
 - **Retest:** `422` with a `collegeId` error; no college row is created (probe check “registration refuses an unapproved College ID”).
+- **Reverted (owner decision):** any College ID is accepted at student sign-up again; an unknown code opens a `PENDING` college named after the code for the platform team to review. The probe check now reads “registration accepts any College ID (opens a PENDING college)”.
 
 ### F-02 — Account lockout could deny service to a real user
 

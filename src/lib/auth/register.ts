@@ -56,20 +56,26 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 /**
- * A student may join only a college that the platform has approved. Earlier
- * versions created a PENDING college for any unknown code, which let a person
- * invent a college identity; that path is closed. The same message covers
- * "unknown" and "not approved yet" so the code cannot be probed for status.
+ * Any College ID is accepted at sign-up. A code that matches an existing
+ * college joins that college; an unknown code opens a PENDING college record
+ * named after the code, which the platform team can rename and approve later
+ * from the admin portal.
  */
 async function resolveCollegeForStudent(code: string) {
   const existing = await prisma.college.findUnique({ where: { code } });
-  if (!existing || existing.status !== "ACTIVE") {
-    throw fieldError(
-      "collegeId",
-      "We could not find an approved college with that ID. Check the ID or ask your college office.",
-    );
+  if (existing) return existing;
+
+  try {
+    return await prisma.college.create({
+      data: { code, name: code, status: "PENDING" },
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      const raced = await prisma.college.findUnique({ where: { code } });
+      if (raced) return raced;
+    }
+    throw error;
   }
-  return existing;
 }
 
 async function startVerification(

@@ -222,9 +222,9 @@ record("staff login works", staffLogin.status === 200, `status ${staffLogin.stat
     },
   });
   record(
-    "registration refuses an unapproved College ID",
-    r.status === 422 && r.json?.error?.details?.[0]?.field === "collegeId",
-    `${r.status} ${r.json?.error?.details?.[0]?.message ?? ""}`,
+    "registration accepts any College ID (opens a PENDING college)",
+    r.status === 201,
+    `${r.status} ${r.json?.error?.message ?? ""}`,
   );
 }
 
